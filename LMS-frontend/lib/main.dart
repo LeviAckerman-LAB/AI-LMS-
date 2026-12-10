@@ -1,0 +1,72 @@
+/*
+ * FILE: main.dart
+ * PURPOSE: Application entry point that initializes Flutter bindings, loads
+ *          saved theme preferences, detects Supabase recovery links, and mounts
+ *          the root MaterialApp.
+ * INPUT: Persisted theme mode from `ThemeController.instance` and the current
+ *        web URL (`Uri.base`) when opened from a password reset email.
+ * PROCESS: Reads type=recovery/access_token from the URL fragment or query,
+ *          then chooses `ResetPasswordScreen` or the normal `SplashScreen`.
+ * OUTPUT: Renders `AiLmsApp` at the correct entry screen.
+ */
+
+import 'package:flutter/material.dart';
+
+import 'screens/reset_password_screen.dart';
+import 'screens/splash_screen.dart';
+import 'theme/app_theme.dart';
+import 'theme/theme_controller.dart';
+
+String? _readRecoveryAccessToken() {
+  final Uri base = Uri.base;
+  final Map<String, String> params = <String, String>{
+    ...base.queryParameters,
+  };
+
+  if (base.fragment.isNotEmpty) {
+    try {
+      params.addAll(Uri.splitQueryString(base.fragment));
+    } catch (error) {
+      // Ignore a malformed fragment and fall back to query parameters.
+    }
+  }
+
+  final String type = params['type'] ?? '';
+  final String accessToken = params['access_token'] ?? '';
+  if (type == 'recovery' && accessToken.trim().isNotEmpty) {
+    return accessToken.trim();
+  }
+  return null;
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ThemeController.instance.load();
+  final String? recoveryAccessToken = _readRecoveryAccessToken();
+  runApp(AiLmsApp(recoveryAccessToken: recoveryAccessToken));
+}
+
+class AiLmsApp extends StatelessWidget {
+  const AiLmsApp({super.key, this.recoveryAccessToken});
+
+  final String? recoveryAccessToken;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ThemeController.instance,
+      builder: (BuildContext context, Widget? child) {
+        return MaterialApp(
+          title: 'AI-LMS EduAI',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeController.instance.themeMode,
+          home: recoveryAccessToken == null
+              ? const SplashScreen()
+              : ResetPasswordScreen(accessToken: recoveryAccessToken!),
+        );
+      },
+    );
+  }
+}
