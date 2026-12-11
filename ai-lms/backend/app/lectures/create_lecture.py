@@ -3,16 +3,16 @@
 # FOLDER: app/lectures
 #
 # PURPOSE:
-# Coordinates PDF upload and lecture creation.
+# Coordinates multi-file upload and lecture creation.
 #
 # INPUT:
-# Course UUID, form fields, PDF upload, user, and teacher profile.
+# Course UUID, form fields, lecture upload, user, and teacher profile.
 #
 # PROCESS:
 # Step 1: Verify course ownership.
-# Step 2: Validate the PDF, build its path, and upload it.
-# Step 3: Insert the lecture row.
-# Step 4: Remove the uploaded PDF if saving the row fails.
+# Step 2: Validate the file, build its path, and upload it.
+# Step 3: Insert the lecture row with file metadata.
+# Step 4: Remove the uploaded file if saving the row fails.
 #
 # OUTPUT:
 # LectureResponse with HTTP 201.
@@ -30,7 +30,7 @@ from app.courses.check_course_owner import check_course_owner
 from app.courses.get_course_or_404 import get_course_or_404
 from app.lectures.delete_pdf import delete_pdf
 from app.lectures.models import LectureResponse
-from app.lectures.validate_pdf import validate_pdf
+from app.lectures.validate_upload import validate_upload
 from app.lectures.build_storage_path import build_storage_path
 from app.lectures.upload_pdf import upload_pdf
 
@@ -58,23 +58,30 @@ def create_lecture(
     course = get_course_or_404(user_client, course_id_string)
     check_course_owner(course, profile)
 
-    # Step 2: Validate the PDF, build its path, and upload it.
-    pdf_bytes = validate_pdf(file)
+    # Step 2: Validate the file, build its path, and upload it.
+    file_bytes, file_type, mime_type = validate_upload(file)
     file_path = build_storage_path(course_id_string, file.filename)
-    upload_pdf(user_client, file_path, pdf_bytes)
+    upload_pdf(
+        user_client,
+        file_path,
+        file_bytes,
+        content_type=mime_type,
+    )
 
     new_lecture = {
         "course_id": course_id_string,
         "title": title,
         "description": description,
         "file_path": file_path,
+        "file_type": file_type,
+        "mime_type": mime_type,
     }
 
     # Step 3: Insert the lecture row.
     try:
         response = user_client.table("lectures").insert(new_lecture).execute()
     except APIError as error:
-        # Step 4: Remove the uploaded PDF if saving the row fails.
+        # Step 4: Remove the uploaded file if saving the row fails.
         delete_pdf(user_client, file_path)
         error_message = error.message
         logger.warning("Create lecture failed: %s", error_message)
@@ -85,7 +92,7 @@ def create_lecture(
 
     lecture_rows = response.data
     if lecture_rows is None:
-        # Step 4: Remove the uploaded PDF if saving the row fails.
+        # Step 4: Remove the uploaded file if saving the row fails.
         delete_pdf(user_client, file_path)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -93,7 +100,7 @@ def create_lecture(
         )
 
     if len(lecture_rows) == 0:
-        # Step 4: Remove the uploaded PDF if saving the row fails.
+        # Step 4: Remove the uploaded file if saving the row fails.
         delete_pdf(user_client, file_path)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

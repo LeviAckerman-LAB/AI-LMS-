@@ -1,13 +1,13 @@
 /*
  * FILE: teacher_dashboard_screen.dart
  * PURPOSE: Monochrome Liquid Glass faculty workspace for managing courses,
- *          enrollment codes, lecture uploads, and AI exam generation.
- * INPUT: Authenticated instructor `UserProfile`, `getMyCourses()`,
- *        `createCourse()`, `getEnrollmentCodeStatus()`, and
- *        `createEnrollmentCode()`.
+ *          enrollment codes, lecture uploads, and assessments.
+ * INPUT: Authenticated instructor `UserProfile`, course and enrollment APIs,
+ *        `getCourseAssessments()`, `uploadAssessment()`, and exam lifecycle
+ *        endpoints.
  * PROCESS: Renders a `GlassNavShell` with a frosted sidebar, course grid with
- *          copyable enrollment codes, a PDF upload policy card, and an AI Exam
- *          Generator page that launches `AiExamGeneratorModal`.
+ *          copyable enrollment codes, an upload policy card, and an Assessments
+ *          page with upload, AI generation, publish, delete, and download.
  * OUTPUT: Navigates to `TeacherCourseScreen`, opens the AI generator modal, or
  *         signs out to `LoginScreen`.
  */
@@ -16,21 +16,25 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/course.dart';
 import '../models/enrollment.dart';
+import '../models/exam_lifecycle.dart';
 import '../models/user_profile.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ai_exam_generator_modal.dart';
 import '../widgets/app_snackbar.dart';
+import '../widgets/assessment_schedule_dialog.dart';
+import '../widgets/assessment_upload_sheet.dart';
 import '../widgets/course_card_skeleton.dart';
 import '../widgets/glass_nav_shell.dart';
 import '../widgets/inline_banner.dart';
 import '../widgets/liquid_glass_container.dart';
-import '../widgets/reactive_glass_tap.dart';
 import '../widgets/status_views.dart';
+import '../widgets/teacher_assessments_table.dart';
 import 'login_screen.dart';
 import 'teacher_course_screen.dart';
 
@@ -47,10 +51,13 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   List<Course> _courses = <Course>[];
+  List<TeacherAssessmentEntry> _assessmentEntries = <TeacherAssessmentEntry>[];
   final Map<String, EnrollmentCodeStatus> _codeStatuses =
       <String, EnrollmentCodeStatus>{};
 
   bool _isLoading = true;
+  bool _isLoadingAssessments = false;
+  bool _isUploadingAssessment = false;
   bool _isCreating = false;
   int _selectedIndex = 0;
   String _searchQuery = '';
@@ -64,9 +71,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       selectedIcon: Icons.co_present_rounded,
     ),
     GlassNavItem(
-      label: 'AI Exam Generator',
-      icon: Icons.auto_awesome_outlined,
-      selectedIcon: Icons.auto_awesome_rounded,
+      label: 'Assessments',
+      icon: Icons.assignment_outlined,
+      selectedIcon: Icons.assignment_rounded,
     ),
     GlassNavItem(
       label: 'Settings',
@@ -102,6 +109,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         _isLoading = false;
       });
       unawaited(_loadCodeStatuses(courses));
+      unawaited(_loadAssessments(courses));
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -140,6 +148,55 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         continue;
       }
     }
+  }
+
+  Future<void> _loadAssessments([List<Course>? courses]) async {
+    final List<Course> source = courses ?? _courses;
+    if (source.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _assessmentEntries = <TeacherAssessmentEntry>[];
+          _isLoadingAssessments = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLoadingAssessments = true;
+      });
+    }
+
+    final List<TeacherAssessmentEntry> collected =
+        <TeacherAssessmentEntry>[];
+    for (final Course course in source) {
+      try {
+        final List<ExamSummary> assessments = await ApiService.instance
+            .getCourseAssessments(course.id);
+        for (final ExamSummary assessment in assessments) {
+          collected.add(
+            TeacherAssessmentEntry(course: course, assessment: assessment),
+          );
+        }
+      } catch (error) {
+        continue;
+      }
+    }
+
+    collected.sort((TeacherAssessmentEntry a, TeacherAssessmentEntry b) {
+      final String aDate = a.assessment.createdAt ?? '';
+      final String bDate = b.assessment.createdAt ?? '';
+      return bDate.compareTo(aDate);
+    });
+
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _assessmentEntries = collected;
+      _isLoadingAssessments = false;
+    });
   }
 
   Future<void> _handleSessionExpired() async {
@@ -197,7 +254,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Set the course shell first. Add lectures and AI exams next.',
+                    'Set the course shell first. Add lectures and assessments next.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 16),
@@ -385,11 +442,340 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     if (published == true) {
       showAppSnackBar(
         context,
-        'Exam published. Students can take it now.',
+        'Assessment published. Students can open it now.',
         type: AppSnackBarType.success,
       );
       await _loadCourses();
     }
+  }
+
+  Future<void> _uploadAssessment() async {
+    if (_courses.isEmpty) {
+      showAppSnackBar(
+        context,
+        'Create a course before uploading an assessment.',
+        type: AppSnackBarType.error,
+      );
+      return;
+    }
+
+    final AssessmentUploadDraft? draft = await showAssessmentUploadSheet(
+      context,
+      courses: _courses,
+    );
+    if (draft == null) {
+      return;
+    }
+
+    setState(() {
+      _isUploadingAssessment = true;
+    });
+
+    try {
+      await ApiService.instance.uploadAssessment(
+        courseId: draft.courseId,
+        title: draft.title,
+        assessmentType: draft.assessmentType,
+        timeLimitMinutes: draft.timeLimitMinutes,
+        instructions: draft.instructions,
+        fileName: draft.fileName,
+        bytes: draft.bytes,
+        availableFrom: draft.availableFrom,
+        dueAt: draft.dueAt,
+        isPublished: draft.isPublished,
+      );
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Assessment uploaded successfully.',
+        type: AppSnackBarType.success,
+      );
+      await _loadAssessments();
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message, type: AppSnackBarType.error);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'We could not upload that assessment.',
+        type: AppSnackBarType.error,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploadingAssessment = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _editAssessmentSchedule(TeacherAssessmentEntry entry) async {
+    final AssessmentScheduleDraft? draft =
+        await showAssessmentScheduleDialog(
+      context,
+      title: entry.assessment.title,
+      availableFrom: entry.assessment.availableFrom,
+      dueAt: entry.assessment.dueAt,
+      timeLimitMinutes: entry.assessment.timeLimitMinutes,
+    );
+    if (draft == null) {
+      return;
+    }
+
+    try {
+      await ApiService.instance.updateAssessmentSchedule(
+        assessmentId: entry.assessment.id,
+        timeLimitMinutes: draft.timeLimitMinutes,
+        availableFrom: draft.availableFrom ?? '',
+        dueAt: draft.dueAt ?? '',
+      );
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Assessment schedule updated.',
+        type: AppSnackBarType.success,
+      );
+      await _loadAssessments();
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message, type: AppSnackBarType.error);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Could not update the assessment schedule.',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
+  Future<void> _downloadAssessment(TeacherAssessmentEntry entry) async {
+    if (!entry.assessment.hasAttachment) {
+      return;
+    }
+    try {
+      final String url = await ApiService.instance.getAssessmentAttachmentUrl(
+        entry.assessment.id,
+      );
+      await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.platformDefault,
+      );
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message, type: AppSnackBarType.error);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Could not open the assessment attachment.',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
+  Future<void> _toggleAssessmentPublish(
+    TeacherAssessmentEntry entry,
+  ) async {
+    String targetStatus = 'published';
+    if (entry.assessment.isPublished) {
+      targetStatus = 'draft';
+    }
+
+    try {
+      await ApiService.instance.updateExamStatus(
+        entry.assessment.id,
+        targetStatus,
+      );
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        targetStatus == 'published'
+            ? 'Assessment published.'
+            : 'Assessment moved back to draft.',
+        type: AppSnackBarType.success,
+      );
+      await _loadAssessments();
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message, type: AppSnackBarType.error);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Could not update the assessment.',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
+  Future<void> _deleteAssessment(TeacherAssessmentEntry entry) async {
+    final bool? shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: LiquidGlassContainer(
+              borderRadius: AppRadii.dialog,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'Delete assessment?',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${entry.assessment.title} and all of its student attempts '
+                    'will be removed.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(context).pop(false);
+                          },
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.of(context).pop(true);
+                          },
+                          child: const Text('Delete'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (shouldDelete != true) {
+      return;
+    }
+
+    try {
+      await ApiService.instance.deleteExam(entry.assessment.id);
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Assessment deleted.',
+        type: AppSnackBarType.success,
+      );
+      await _loadAssessments();
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message, type: AppSnackBarType.error);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Could not delete the assessment.',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
+  Future<void> _chooseCourseForGeneration() async {
+    if (_courses.isEmpty) {
+      showAppSnackBar(
+        context,
+        'Create a course before generating an assessment.',
+        type: AppSnackBarType.error,
+      );
+      return;
+    }
+    if (_courses.length == 1) {
+      await _openGenerator(_courses.first);
+      return;
+    }
+
+    final Course? course = await showDialog<Course>(
+      context: context,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: LiquidGlassContainer(
+              borderRadius: AppRadii.dialog,
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    'Choose a course',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  for (final Course item in _courses)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.school_outlined),
+                      title: Text(item.title),
+                      subtitle: Text(item.description),
+                      onTap: () {
+                        Navigator.of(context).pop(item);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (course == null) {
+      return;
+    }
+    await _openGenerator(course);
   }
 
   Future<void> _confirmLogout() async {
@@ -506,7 +892,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
   String get _pageTitle {
     if (_selectedIndex == 1) {
-      return 'AI Exam Generator';
+      return 'Assessments';
     }
     if (_selectedIndex == 2) {
       return 'Settings';
@@ -516,7 +902,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
   String get _breadcrumb {
     if (_selectedIndex == 1) {
-      return 'Teacher Dashboard / Courses / AI Exam Generator';
+      return 'Teacher Dashboard / Assessments';
     }
     if (_selectedIndex == 2) {
       return 'Teacher Dashboard / Settings';
@@ -545,7 +931,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
 
   Widget _buildBody() {
     if (_selectedIndex == 1) {
-      return _buildGeneratorPage();
+      return _buildAssessmentsPage();
     }
     if (_selectedIndex == 2) {
       return _buildSettingsPage();
@@ -593,7 +979,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'Hello, ${widget.user.firstName}. Manage courses, enrollment '
-                  'codes, lecture uploads, and AI exams.',
+                  'codes, lecture uploads, and assessments.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: palette.textSecondary,
                   ),
@@ -712,9 +1098,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         icon: Icons.vpn_key_outlined,
       ),
       _StatCard(
-        label: 'PDF limit',
+        label: 'Upload limit',
         value: '10 MB',
-        icon: Icons.picture_as_pdf_outlined,
+        icon: Icons.upload_file_outlined,
       ),
       _StatCard(
         label: 'Instructor',
@@ -767,12 +1153,13 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Lecture upload status',
+                  'Uploads and attachments',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'PDF only, up to 10 MB per lecture. Upload inside a course.',
+                  'Documents, slides, sheets, text, code, archives, packet '
+                  'tracers, and images up to 10 MB. Upload inside a course.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -864,7 +1251,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     );
   }
 
-  Widget _buildGeneratorPage() {
+  Widget _buildAssessmentsPage() {
     final MonochromePalette palette = AppTheme.paletteOf(context);
     return _scroll(<Widget>[
       Column(
@@ -882,7 +1269,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                'AI EXAM GENERATOR',
+                'ASSESSMENTS',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
@@ -894,15 +1281,15 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Turn a lecture into a draft exam.',
+              'Assessments, quizzes, and activities.',
             style: Theme.of(context).textTheme.headlineLarge,
           ),
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: Text(
-              'Pick a course, choose a lecture, tune difficulty and length, then '
-              'review every MCQ before publishing.',
+              'Upload a prepared assessment file or generate one from a lecture. '
+              'Publish when you are ready for students to open it.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: palette.textSecondary,
               ),
@@ -910,31 +1297,58 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           ),
         ],
       ),
+      const SizedBox(height: 18),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          FilledButton.icon(
+            onPressed: _isUploadingAssessment ? null : _uploadAssessment,
+            icon: const Icon(Icons.upload_file_rounded, size: 18),
+            label: Text(
+              _isUploadingAssessment
+                  ? 'Uploading...'
+                  : 'Upload assessment',
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _chooseCourseForGeneration,
+            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: const Text('Generate with AI'),
+          ),
+          IconButton(
+            onPressed: () {
+              _loadAssessments();
+            },
+            tooltip: 'Refresh assessments',
+            icon: const Icon(Icons.refresh_rounded, size: 20),
+          ),
+        ],
+      ),
       const SizedBox(height: 20),
-      if (_isLoading)
-        const CourseListSkeleton(itemCount: 3)
-      else if (_courses.isEmpty)
+      if (_isLoading || _isLoadingAssessments)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: LinearProgressIndicator(minHeight: 2),
+        ),
+      if (!_isLoading && _courses.isEmpty)
         EmptyState(
-          icon: Icons.auto_awesome_outlined,
-          title: 'No courses to generate from',
-          message: 'Create a course and upload a lecture before generating exams.',
+          icon: Icons.assignment_outlined,
+          title: 'No courses yet',
+          message: 'Create a course before adding assessments.',
           actionLabel: 'New course',
           actionIcon: Icons.add_rounded,
           onAction: _createCourse,
         )
-      else
-        for (final Course course in _courses) ...<Widget>[
-          _ActionListTile(
-            icon: Icons.auto_awesome_outlined,
-            title: course.title,
-            subtitle: 'Open the AI generator for this course',
-            actionLabel: 'Generate',
-            onTap: () {
-              _openGenerator(course);
-            },
-          ),
-          const SizedBox(height: 10),
-        ],
+      else if (!_isLoading)
+              TeacherAssessmentsTable(
+                entries: _assessmentEntries,
+                onDownload: _downloadAssessment,
+                onEditSchedule: _editAssessmentSchedule,
+                onTogglePublish: _toggleAssessmentPublish,
+                onDelete: _deleteAssessment,
+        ),
     ]);
   }
 
@@ -1334,7 +1748,7 @@ class _TeacherCourseCard extends StatelessWidget {
                 height: 46,
                 child: FilledButton(
                   onPressed: onGenerate,
-                  child: const Text('AI exam'),
+                  child: const Text('Assessments'),
                 ),
               ),
             ],
@@ -1345,69 +1759,3 @@ class _TeacherCourseCard extends StatelessWidget {
   }
 }
 
-class _ActionListTile extends StatelessWidget {
-  const _ActionListTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.actionLabel,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String actionLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final MonochromePalette palette = AppTheme.paletteOf(context);
-    return ReactiveGlassTap(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadii.card),
-      baseColor: palette.surface,
-      semanticLabel: '$actionLabel $title',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: palette.accent,
-                borderRadius: BorderRadius.circular(AppRadii.button),
-              ),
-              child: Icon(icon, size: 20, color: palette.onAccent),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Icon(Icons.chevron_right_rounded,
-                size: 20, color: palette.textMuted),
-          ],
-        ),
-      ),
-    );
-  }
-}

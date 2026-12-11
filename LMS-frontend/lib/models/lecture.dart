@@ -1,3 +1,4 @@
+import '../core/file_type_utils.dart';
 import '../core/json_utils.dart';
 
 class Lecture {
@@ -7,6 +8,8 @@ class Lecture {
     required this.title,
     required this.description,
     required this.filePath,
+    this.fileType = 'pdf',
+    this.mimeType,
     this.createdAt,
     this.updatedAt,
     this.fileSizeLabel,
@@ -17,9 +20,27 @@ class Lecture {
   final String title;
   final String description;
   final String filePath;
+  final String fileType;
+  final String? mimeType;
   final String? createdAt;
   final String? updatedAt;
   final String? fileSizeLabel;
+
+  String get normalizedFileType {
+    final String normalized = FileTypeHelper.normalize(fileType, fileName);
+    if (normalized.isEmpty) {
+      return 'pdf';
+    }
+    return normalized;
+  }
+
+  String get fileTypeLabel {
+    return FileTypeHelper.badgeFor(fileType, fileName);
+  }
+
+  bool get canExtractText {
+    return FileTypeHelper.canExtractText(fileType, fileName);
+  }
 
   String get fileName {
     if (filePath.trim().isEmpty) {
@@ -35,11 +56,20 @@ class Lecture {
     if (last.trim().isEmpty) {
       return 'Lecture.pdf';
     }
+    String decoded = last;
     try {
-      return Uri.decodeComponent(last);
+      decoded = Uri.decodeComponent(last);
     } catch (error) {
-      return last;
+      decoded = last;
     }
+    final int underscoreIndex = decoded.indexOf('_');
+    if (underscoreIndex > 0 && underscoreIndex < decoded.length - 1) {
+      final String possibleHash = decoded.substring(0, underscoreIndex);
+      if (possibleHash.length >= 16) {
+        return decoded.substring(underscoreIndex + 1);
+      }
+    }
+    return decoded;
   }
 
   String get fileSizeText {
@@ -48,7 +78,7 @@ class Lecture {
         return fileSizeLabel!.trim();
       }
     }
-    return 'PDF module';
+    return '$fileTypeLabel file';
   }
 
   bool get hasFile {
@@ -69,12 +99,26 @@ class Lecture {
     }
     final String? fileSizeLabel = JsonUtils.readNullableString(fileSize);
 
+    String fileType = JsonUtils.readString(json['file_type']).toLowerCase();
+    if (fileType.trim().isEmpty) {
+      final String rawPath = JsonUtils.readString(json['file_path']);
+      final int dotIndex = rawPath.lastIndexOf('.');
+      if (dotIndex >= 0 && dotIndex < rawPath.length - 1) {
+        fileType = rawPath.substring(dotIndex + 1).toLowerCase();
+      }
+    }
+    if (fileType.trim().isEmpty) {
+      fileType = 'pdf';
+    }
+
     return Lecture(
       id: JsonUtils.readString(json['id']),
       courseId: JsonUtils.readString(json['course_id']),
       title: JsonUtils.readString(json['title']),
       description: JsonUtils.readString(json['description']),
       filePath: JsonUtils.readString(json['file_path']),
+      fileType: fileType,
+      mimeType: JsonUtils.readNullableString(json['mime_type']),
       createdAt: JsonUtils.readNullableString(json['created_at']),
       updatedAt: JsonUtils.readNullableString(json['updated_at']),
       fileSizeLabel: fileSizeLabel,

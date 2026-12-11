@@ -137,9 +137,7 @@ class _LoginScreenState extends State<LoginScreen> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext context) {
-        return ForgotPasswordDialog(
-          initialEmail: _emailController.text.trim(),
-        );
+        return ForgotPasswordDialog(initialEmail: _emailController.text.trim());
       },
     );
   }
@@ -222,8 +220,10 @@ class _LoginScreenState extends State<LoginScreen> {
             const Spacer(),
             if (showLocation) ...<Widget>[
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: palette.surface,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -276,7 +276,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(width: 8),
             Text(
-              'MONOCHROME CAMPUS INTELLIGENCE',
+              'MSU-TCTO SANGA-SANGA,BONGA0',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
@@ -297,8 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 18),
         Text(
-          'Lecture PDFs, AI-generated assessments, and graded results — '
-          'lit by the MSU-TCTO campus and rendered in pure grayscale.',
+          'Lecture PDFs, AI-generated assessments, and graded results — ',
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
             color: palette.textSecondary,
             height: 1.6,
@@ -314,7 +313,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _HeroFeature(
           icon: Icons.menu_book_outlined,
           title: 'Lecture-first learning',
-          detail: 'Every course keeps its PDFs, notes, and quizzes in one place.',
+          detail:
+              'Every course keeps its PDFs, notes, and quizzes in one place.',
         ),
         const SizedBox(height: 14),
         _HeroFeature(
@@ -334,7 +334,7 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(width: 7),
         Flexible(
           child: Text(
-            'Protected by encrypted token storage on your device.',
+            'DONT WORRY THIS IS SAFE',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -374,9 +374,9 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 4),
             Text(
               'Sign in to continue',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: palette.textSecondary,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
             ),
             const SizedBox(height: 20),
             if (_successMessage != null) ...<Widget>[
@@ -414,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen> {
               },
               decoration: const InputDecoration(
                 labelText: 'Email address',
-                hintText: 'you@university.edu',
+                hintText: 'sharil@gmail.com',
                 prefixIcon: Icon(Icons.alternate_email_rounded),
               ),
             ),
@@ -530,9 +530,9 @@ class _HeroFeature extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 detail,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: palette.textSecondary,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
               ),
             ],
           ),

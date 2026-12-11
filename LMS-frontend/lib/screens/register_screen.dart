@@ -387,7 +387,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
               decoration: const InputDecoration(
                 labelText: 'Full name',
-                hintText: 'Alex Morgan',
+                hintText: 'sharil',
                 prefixIcon: Icon(Icons.person_outline_rounded),
               ),
             ),
@@ -407,7 +407,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
               decoration: const InputDecoration(
                 labelText: 'Email address',
-                hintText: 'you@university.edu',
+                hintText: 'sharil@gmail.com',
                 prefixIcon: Icon(Icons.alternate_email_rounded),
               ),
             ),
@@ -461,7 +461,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
               decoration: InputDecoration(
                 labelText: 'Confirm password',
-                hintText: 'Repeat your password',
+                hintText: 'Verify your password',
                 prefixIcon: const Icon(Icons.verified_user_outlined),
                 suffixIcon: IconButton(
                   onPressed: () {
@@ -497,7 +497,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      'Your password is transmitted directly to the AI-LMS server. Only your access token is stored locally.',
+                      'SAFE TO GAGO.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),

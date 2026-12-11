@@ -30,9 +30,11 @@ import '../widgets/inline_banner.dart';
 import '../widgets/liquid_glass_container.dart';
 import '../widgets/reactive_glass_tap.dart';
 import '../widgets/status_views.dart';
+import '../widgets/student_assessments_table.dart';
 import 'attempt_result_screen.dart';
 import 'login_screen.dart';
 import 'student_course_screen.dart';
+import 'take_exam_screen.dart';
 
 class CoursesDashboardScreen extends StatefulWidget {
   const CoursesDashboardScreen({super.key, required this.user});
@@ -56,8 +58,11 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
   List<Course> _courses = <Course>[];
   List<MyExamResult> _results = <MyExamResult>[];
   List<_UpcomingExam> _upcomingExams = <_UpcomingExam>[];
+  List<StudentAssessmentEntry> _assessmentEntries =
+      <StudentAssessmentEntry>[];
 
   bool _isLoading = true;
+  bool _isLoadingAssessments = false;
   bool _isJoining = false;
   int _selectedIndex = 0;
   String _searchQuery = '';
@@ -75,9 +80,9 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       selectedIcon: Icons.menu_book_rounded,
     ),
     GlassNavItem(
-      label: 'AI Assessments',
-      icon: Icons.auto_awesome_outlined,
-      selectedIcon: Icons.auto_awesome_rounded,
+      label: 'Assessments',
+      icon: Icons.assignment_outlined,
+      selectedIcon: Icons.assignment_rounded,
     ),
     GlassNavItem(
       label: 'Lecture Repository',
@@ -127,6 +132,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
         _isLoading = false;
       });
       unawaited(_loadUpcomingExams(courses));
+      unawaited(_loadAssessmentEntries(courses));
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -196,7 +202,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       );
       final List<_UpcomingExam> published = <_UpcomingExam>[];
       for (final ExamSummary exam in exams) {
-        if (exam.isPublished) {
+        if (exam.isOpenNow) {
           published.add(_UpcomingExam(course: course, exam: exam));
         }
       }
@@ -204,6 +210,71 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
     } catch (error) {
       return <_UpcomingExam>[];
     }
+  }
+
+  Future<void> _loadAssessmentEntries(List<Course> courses) async {
+    if (mounted) {
+      setState(() {
+        _isLoadingAssessments = true;
+      });
+    }
+
+    final List<StudentAssessmentEntry> collected =
+        <StudentAssessmentEntry>[];
+    for (final Course course in courses) {
+      try {
+        final List<ExamSummary> assessments = await ApiService.instance
+            .getCourseAssessments(course.id);
+        for (final ExamSummary assessment in assessments) {
+          collected.add(
+            StudentAssessmentEntry(
+              course: course,
+              assessment: assessment,
+              result: _resultForExamId(assessment.id),
+            ),
+          );
+        }
+      } catch (error) {
+        continue;
+      }
+    }
+
+    collected.sort((StudentAssessmentEntry a, StudentAssessmentEntry b) {
+      final String aDate = a.assessment.createdAt ?? '';
+      final String bDate = b.assessment.createdAt ?? '';
+      return bDate.compareTo(aDate);
+    });
+
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _assessmentEntries = collected;
+      _isLoadingAssessments = false;
+    });
+  }
+
+  MyExamResult? _resultForExamId(String examId) {
+    for (final MyExamResult result in _results) {
+      if (result.examId == examId) {
+        return result;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openAssessment(StudentAssessmentEntry entry) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return TakeExamScreen(exam: entry.assessment);
+        },
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    await _loadData();
   }
 
   Future<void> _handleSessionExpired() async {
@@ -509,7 +580,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       return 'My Courses';
     }
     if (_selectedIndex == 2) {
-      return 'AI Assessments';
+      return 'Assessments';
     }
     if (_selectedIndex == 3) {
       return 'Lecture Repository';
@@ -695,7 +766,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
         icon: Icons.percent_rounded,
       ),
       _StatCard(
-        label: 'AI exams live',
+        label: 'Assessments live',
         value: '${_upcomingExams.length}',
         icon: Icons.auto_awesome_outlined,
       ),
@@ -873,14 +944,14 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
               Row(
                 children: <Widget>[
                   Icon(
-                    Icons.auto_awesome_rounded,
+                    Icons.assignment_outlined,
                     size: 17,
                     color: palette.textPrimary,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Upcoming AI Exams',
+                      'Upcoming Assessments',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
@@ -892,7 +963,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Text(
-                    'Published AI exams from your courses will appear here.',
+                    'Published assessments from your courses will appear here.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 )
@@ -951,7 +1022,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Text(
-                    'Complete a published exam to see your graded results.',
+                    'Complete a published assessment to see your graded results.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 )
@@ -994,7 +1065,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
         eyebrow: 'COURSE LIBRARY',
         title: 'Every course, one shelf.',
         message:
-            'Open a course to stream lecture PDFs, take published exams, and practice with AI quizzes.',
+            'Open a course to stream lectures, take published assessments, and review results.',
       ),
       const SizedBox(height: 18),
       if (_errorMessage != null) ...<Widget>[
@@ -1019,42 +1090,41 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
     return _scroll(<Widget>[
       _buildPageIntro(
         palette: palette,
-        eyebrow: 'AI ASSESSMENTS',
-        title: 'Practice, then prove it.',
+        eyebrow: 'ASSESSMENTS',
+        title: 'Everything you owe, in one place.',
         message:
-            'Published AI exams and graded attempts live inside each course. Open a course to begin.',
+              'Assessments, quizzes, and activities across every course. Timed work '
+            'starts a countdown, and uploaded work stays attached to your attempt.',
       ),
       const SizedBox(height: 18),
       if (_isLoading)
         const CourseListSkeleton(itemCount: 3)
       else if (_courses.isEmpty)
         EmptyState(
-          icon: Icons.auto_awesome_outlined,
+          icon: Icons.assignment_outlined,
           title: 'No assessments yet',
-          message: 'Join a course to unlock AI-generated practice exams.',
+          message: 'Join a course to unlock its assessments.',
           actionLabel: 'Join course',
           actionIcon: Icons.vpn_key_outlined,
           onAction: _joinCourse,
         )
       else ...<Widget>[
-        Text(
-          'Courses with assessments',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 10),
-        for (final Course course in _courses) ...<Widget>[
-          _ActionListTile(
-            icon: Icons.auto_awesome_outlined,
-            title: course.title,
-            subtitle: 'Open practice exams and AI quizzes',
-            actionLabel: 'Open',
-            onTap: () {
-              _openCourse(course);
+        if (_isLoadingAssessments)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: LinearProgressIndicator(minHeight: 2),
+          )
+        else
+          StudentAssessmentsTable(
+            entries: _assessmentEntries,
+            onOpen: _openAssessment,
+            onViewResult: (StudentAssessmentEntry entry) {
+              if (entry.result != null) {
+                _openResult(entry.result!);
+              }
             },
           ),
-          const SizedBox(height: 10),
-        ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 22),
         Text(
           'Recent attempts',
           style: Theme.of(context).textTheme.titleLarge,
@@ -1087,7 +1157,7 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
         eyebrow: 'LECTURE REPOSITORY',
         title: 'The reading room.',
         message:
-            'Every lecture PDF stays attached to its course. Open a course to browse and read.',
+              'Every lecture file stays attached to its course. Open a course to browse and read.',
       ),
       const SizedBox(height: 18),
       if (_isLoading)
@@ -1104,9 +1174,9 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       else
         for (final Course course in _courses) ...<Widget>[
           _ActionListTile(
-            icon: Icons.picture_as_pdf_outlined,
+            icon: Icons.folder_open_rounded,
             title: course.title,
-            subtitle: 'Lectures, notes, and downloadable PDFs',
+            subtitle: 'Lectures, notes, and downloadable files',
             actionLabel: 'Open',
             onTap: () {
               _openCourse(course);
@@ -1135,9 +1205,9 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       else if (_results.isEmpty)
         const EmptyState(
           icon: Icons.insights_outlined,
-          title: 'No exam attempts yet',
+          title: 'No assessment attempts yet',
           message:
-              'Open a course and complete a published exam to see detailed grading here.',
+              'Open a course and complete a published assessment to see detailed grading here.',
         )
       else ...<Widget>[
         Text(
@@ -1482,7 +1552,7 @@ class _CourseTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 course.description.trim().isEmpty
-                    ? 'Open this course to view lectures and exams.'
+                    ? 'Open this course to view lectures and assessments.'
                     : course.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -1621,7 +1691,7 @@ class _UpcomingExamTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
-                Icons.auto_awesome_rounded,
+                Icons.assignment_rounded,
                 size: 17,
                 color: palette.onAccent,
               ),
@@ -1643,7 +1713,7 @@ class _UpcomingExamTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    '${item.course.title} · ${item.exam.durationMinutes} min',
+                    '${item.course.title} · ${item.exam.timeLimitLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

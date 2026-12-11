@@ -25,6 +25,7 @@ from postgrest.exceptions import APIError
 
 from app.authentication.get_current_user import get_current_user
 from app.authentication.require_student import require_student
+from app.exams.attempt_expiry import is_past_hard_close
 from app.exams.build_attempt_result import build_attempt_result
 from app.exams.models import AttemptResult
 
@@ -77,6 +78,42 @@ def submit_exam_attempt(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This exam has already been submitted",
+        )
+
+    # Reject submissions made after the deadline or time limit.
+    try:
+        exam_response = (
+            user_client.table("exams")
+            .select("*")
+            .eq("id", attempt["exam_id"])
+            .limit(1)
+            .execute()
+        )
+        exam_rows = exam_response.data or []
+
+    except APIError as error:
+        logger.warning("Load assessment for submit failed: %s", error.message)
+        exam_rows = []
+
+    exam = None
+    if len(exam_rows) > 0:
+        exam = exam_rows[0]
+
+    if is_past_hard_close(attempt, exam):
+        try:
+            user_client.rpc(
+                "auto_close_attempt",
+                {"p_attempt_id": attempt_id_string},
+            ).execute()
+        except APIError as error:
+            logger.warning("Auto-close attempt on submit failed: %s", error.message)
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Assessment closed. "
+                "Deadline or time limit has expired."
+            ),
         )
 
     try:

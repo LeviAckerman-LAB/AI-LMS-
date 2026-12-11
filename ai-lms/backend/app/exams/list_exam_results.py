@@ -103,6 +103,8 @@ def list_exam_results(
             "score": attempt.get("score"),
             "total_points": attempt.get("total_points"),
             "submitted_at": attempt.get("submitted_at"),
+            "submission_file_url": attempt.get("submission_file_url"),
+            "submission_file_name": attempt.get("submission_file_name"),
         })
 
     return results

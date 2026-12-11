@@ -25,6 +25,7 @@ from postgrest.exceptions import APIError
 
 from app.authentication.get_current_user import get_current_user
 from app.authentication.require_student import require_student
+from app.exams.attempt_expiry import is_attempt_expired
 from app.exams.models import SaveAnswersRequest, SaveAnswersResponse
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,12 @@ def save_exam_answers(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This attempt has already been submitted",
+        )
+
+    if is_attempt_expired(attempt):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The timer for this assessment has expired",
         )
 
     question_ids = []

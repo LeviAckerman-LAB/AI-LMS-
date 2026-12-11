@@ -25,6 +25,7 @@ from app.authentication.get_current_profile import get_current_profile
 from app.authentication.get_current_user import get_current_user
 from app.courses.check_course_owner import check_course_owner
 from app.courses.get_course_or_404 import get_course_or_404
+from app.exams.attempt_expiry import assessment_computed_status
 from app.exams.ensure_student_enrolled import ensure_student_enrolled
 from app.exams.get_exam_or_404 import get_exam_or_404
 from app.exams.models import ExamSummary
@@ -53,10 +54,17 @@ def get_exam(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Exam not found",
             )
+
     else:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Student or teacher access required",
         )
+
+    exam["computed_status"] = assessment_computed_status(exam)
+    if role == "student" and exam["computed_status"] == "scheduled":
+        exam["attachment_url"] = None
+        exam["attachment_name"] = None
+        exam["attachment_type"] = None
 
     return exam

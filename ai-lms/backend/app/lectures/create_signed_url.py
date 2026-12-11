@@ -3,10 +3,10 @@
 # FOLDER: app/lectures
 #
 # PURPOSE:
-# Creates a temporary PDF download link.
+# Creates a temporary private-file download link.
 #
 # INPUT:
-# User client and storage path.
+# User client, storage path, and optional bucket name.
 #
 # PROCESS:
 # Step 1: Request a signed URL from Storage.
@@ -28,14 +28,19 @@ from app.lectures.constants import lecture_bucket, signed_url_seconds
 logger = logging.getLogger(__name__)
 
 
-def create_signed_url(client, file_path: str) -> str:
+def create_signed_url(
+    client,
+    file_path: str,
+    bucket: str = lecture_bucket,
+    expires_in: int = signed_url_seconds,
+) -> str:
     # Step 1: Request a signed URL from Storage.
-    storage_bucket = client.storage.from_(lecture_bucket)
+    storage_bucket = client.storage.from_(bucket)
 
     try:
         result = storage_bucket.create_signed_url(
             file_path,
-            signed_url_seconds,
+            expires_in,
         )
 
     except (StorageApiError, httpx.HTTPError) as error:

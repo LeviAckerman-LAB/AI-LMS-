@@ -63,13 +63,16 @@ def build_attempt_result(
     return {
         "attempt_id": attempt["id"],
         "exam_id": attempt["exam_id"],
-        "exam_title": exam.get("title", "Exam"),
+        "exam_title": exam.get("title", "Assessment"),
         "course_id": exam.get("course_id", ""),
         "course_title": course.get("title", "Course"),
         "status": attempt["status"],
+        "assessment_type": exam.get("assessment_type", "exam"),
         "score": attempt.get("score"),
         "total_points": attempt.get("total_points"),
         "started_at": attempt.get("started_at"),
         "submitted_at": attempt.get("submitted_at"),
+        "submission_file_url": attempt.get("submission_file_url"),
+        "submission_file_name": attempt.get("submission_file_name"),
         "answers": answers,
     }

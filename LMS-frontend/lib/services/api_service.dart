@@ -18,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import '../core/api_config.dart';
+import '../core/file_type_utils.dart';
 import '../core/json_utils.dart';
 import '../models/course.dart';
 import '../models/enrollment.dart';
@@ -759,6 +760,97 @@ class ApiService {
     return exams;
   }
 
+  Future<List<ExamSummary>> getCourseAssessments(String courseId) {
+    return getCourseExams(courseId);
+  }
+
+  Future<ExamSummary> uploadAssessment({
+    required String courseId,
+    required String title,
+    required String assessmentType,
+    required int timeLimitMinutes,
+    required String instructions,
+    required String fileName,
+    required List<int> bytes,
+    String? availableFrom,
+    String? dueAt,
+    bool isPublished = true,
+    String? mimeType,
+  }) async {
+    final Map<String, String> fields = <String, String>{
+      'title': title.trim(),
+      'assessment_type': assessmentType.trim(),
+      'time_limit_minutes': timeLimitMinutes.toString(),
+      'instructions': instructions.trim(),
+      'is_published': isPublished ? 'true' : 'false',
+    };
+    if (availableFrom != null && availableFrom.trim().isNotEmpty) {
+      fields['available_from'] = availableFrom.trim();
+    }
+    if (dueAt != null && dueAt.trim().isNotEmpty) {
+      fields['due_at'] = dueAt.trim();
+    }
+
+    final http.Response response = await _sendMultipart(
+      path: '/courses/$courseId/assessments/upload',
+      fields: fields,
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+    );
+
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw _errorFromResponse(response);
+    }
+
+    return ExamSummary.fromJson(
+      JsonUtils.readMap(_decodeJson(response)),
+    );
+  }
+
+  Future<ExamSummary> updateAssessmentSchedule({
+    required String assessmentId,
+    String? title,
+    String? assessmentType,
+    int? timeLimitMinutes,
+    String? availableFrom,
+    String? dueAt,
+    String? instructions,
+  }) async {
+    final Map<String, dynamic> body = <String, dynamic>{};
+    if (title != null) {
+      body['title'] = title.trim();
+    }
+    if (assessmentType != null) {
+      body['assessment_type'] = assessmentType.trim();
+    }
+    if (timeLimitMinutes != null) {
+      body['time_limit_minutes'] = timeLimitMinutes;
+    }
+    if (availableFrom != null) {
+      body['available_from'] = availableFrom.trim();
+    }
+    if (dueAt != null) {
+      body['due_at'] = dueAt.trim();
+    }
+    if (instructions != null) {
+      body['instructions'] = instructions.trim();
+    }
+
+    final http.Response response = await _send(
+      '/assessments/$assessmentId/schedule',
+      method: 'PUT',
+      requiresAuth: true,
+      body: body,
+    );
+    if (response.statusCode != 200) {
+      throw _errorFromResponse(response);
+    }
+    return ExamSummary.fromJson(
+      JsonUtils.readMap(_decodeJson(response)),
+    );
+  }
+
   Future<ExamSummary> updateExamStatus(
     String examId,
     String status,
@@ -788,6 +880,64 @@ class ApiService {
     }
   }
 
+  Future<String> getAssessmentAttachmentUrl(String examId) async {
+    final http.Response response = await _send(
+      '/exams/$examId/attachment',
+      method: 'GET',
+      requiresAuth: true,
+      timeout: ApiConfig.downloadTimeout,
+    );
+    if (response.statusCode != 200) {
+      throw _errorFromResponse(response);
+    }
+
+    final Map<String, dynamic> data = JsonUtils.readMap(
+      _decodeJson(response),
+    );
+    String url = JsonUtils.readString(data['signed_url']);
+    if (url.trim().isEmpty) {
+      url = JsonUtils.readString(data['signedURL']);
+    }
+    if (url.trim().isEmpty) {
+      url = JsonUtils.readString(data['signedUrl']);
+    }
+    if (url.trim().isEmpty) {
+      throw const ApiException(
+        'The server did not return a download link for this assessment.',
+      );
+    }
+    return url;
+  }
+
+  Future<String> getAttemptSubmissionUrl(String attemptId) async {
+    final http.Response response = await _send(
+      '/attempts/$attemptId/submission',
+      method: 'GET',
+      requiresAuth: true,
+      timeout: ApiConfig.downloadTimeout,
+    );
+    if (response.statusCode != 200) {
+      throw _errorFromResponse(response);
+    }
+
+    final Map<String, dynamic> data = JsonUtils.readMap(
+      _decodeJson(response),
+    );
+    String url = JsonUtils.readString(data['signed_url']);
+    if (url.trim().isEmpty) {
+      url = JsonUtils.readString(data['signedURL']);
+    }
+    if (url.trim().isEmpty) {
+      url = JsonUtils.readString(data['signedUrl']);
+    }
+    if (url.trim().isEmpty) {
+      throw const ApiException(
+        'The server did not return a download link for this submission.',
+      );
+    }
+    return url;
+  }
+
   Future<List<TeacherExamResult>> getExamResults(String examId) async {
     final http.Response response = await _send(
       '/exams/$examId/results',
@@ -815,7 +965,7 @@ class ApiService {
 
   Future<ExamAttemptStart> startExamAttempt(String examId) async {
     final http.Response response = await _send(
-      '/exams/$examId/attempts',
+      '/exams/$examId/start',
       method: 'POST',
       requiresAuth: true,
     );
@@ -825,6 +975,10 @@ class ApiService {
     return ExamAttemptStart.fromJson(
       JsonUtils.readMap(_decodeJson(response)),
     );
+  }
+
+  Future<ExamAttemptStart> startAssessmentAttempt(String examId) {
+    return startExamAttempt(examId);
   }
 
   Future<void> saveExamAnswers(
@@ -863,6 +1017,29 @@ class ApiService {
     if (response.statusCode != 200) {
       throw _errorFromResponse(response);
     }
+    return AttemptResult.fromJson(
+      JsonUtils.readMap(_decodeJson(response)),
+    );
+  }
+
+  Future<AttemptResult> submitAttemptFile({
+    required String attemptId,
+    required String fileName,
+    required List<int> bytes,
+    String? mimeType,
+  }) async {
+    final http.Response response = await _sendMultipart(
+      path: '/attempts/$attemptId/submit-file',
+      fields: const <String, String>{},
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+    );
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      throw _errorFromResponse(response);
+    }
+
     return AttemptResult.fromJson(
       JsonUtils.readMap(_decodeJson(response)),
     );
@@ -911,41 +1088,18 @@ class ApiService {
     required String description,
     required String fileName,
     required List<int> bytes,
+    String? mimeType,
   }) async {
-    String baseUrl = ApiConfig.baseUrl.trim();
-    if (baseUrl.endsWith('/')) {
-      baseUrl = baseUrl.substring(0, baseUrl.length - 1);
-    }
-    final String token = await _requireAccessToken();
-
-    final http.MultipartRequest request = http.MultipartRequest(
-      'POST',
-      Uri.parse('$baseUrl/courses/$courseId/lectures'),
+    final http.Response response = await _sendMultipart(
+      path: '/courses/$courseId/lectures',
+      fields: <String, String>{
+        'title': title.trim(),
+        'description': description.trim(),
+      },
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
     );
-    request.headers['Accept'] = 'application/json';
-    request.headers['Authorization'] = 'Bearer $token';
-    request.fields['title'] = title.trim();
-    request.fields['description'] = description.trim();
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'file',
-        bytes,
-        filename: fileName,
-        contentType: MediaType('application', 'pdf'),
-      ),
-    );
-
-    http.Response response;
-    try {
-      final http.StreamedResponse streamed = await _client
-          .send(request)
-          .timeout(ApiConfig.generationTimeout);
-      response = await http.Response.fromStream(streamed);
-    } on TimeoutException {
-      throw ApiException.timeout();
-    } on http.ClientException {
-      throw ApiException.network();
-    }
 
     if (response.statusCode != 201 && response.statusCode != 200) {
       throw _errorFromResponse(response);
@@ -954,6 +1108,64 @@ class ApiService {
     return Lecture.fromJson(
       JsonUtils.readMap(_decodeJson(response)),
     );
+  }
+
+  Future<http.Response> _sendMultipart({
+    required String path,
+    required Map<String, String> fields,
+    required String fileName,
+    required List<int> bytes,
+    String? mimeType,
+  }) async {
+    String baseUrl = ApiConfig.baseUrl.trim();
+    if (baseUrl.endsWith('/')) {
+      baseUrl = baseUrl.substring(0, baseUrl.length - 1);
+    }
+    final String token = await _requireAccessToken();
+
+    final String resolvedMimeType =
+        (mimeType == null || mimeType.trim().isEmpty)
+            ? FileTypeHelper.mimeTypeFor(fileName)
+            : mimeType.trim();
+    final MediaTypeParts? parts =
+        FileTypeHelper.splitMimeType(resolvedMimeType);
+    MediaType fileMediaType = MediaType('application', 'octet-stream');
+    if (parts != null) {
+      fileMediaType = MediaType(parts.type, parts.subtype);
+    }
+
+    final http.MultipartRequest request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl$path'),
+    );
+    request.headers['Accept'] = 'application/json';
+    request.headers['Authorization'] = 'Bearer $token';
+
+    for (final MapEntry<String, String> entry in fields.entries) {
+      request.fields[entry.key] = entry.value;
+    }
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: fileName,
+        contentType: fileMediaType,
+      ),
+    );
+
+    try {
+      final http.StreamedResponse streamed = await _client
+          .send(request)
+          .timeout(ApiConfig.generationTimeout);
+      return http.Response.fromStream(streamed);
+
+    } on TimeoutException {
+      throw ApiException.timeout();
+
+    } on http.ClientException {
+      throw ApiException.network();
+    }
   }
 
   List<dynamic> _readRows(dynamic decoded, List<String> mapKeys) {

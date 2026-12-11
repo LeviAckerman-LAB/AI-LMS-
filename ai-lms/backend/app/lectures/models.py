@@ -33,6 +33,8 @@ class LectureResponse(BaseModel):
     title: str
     description: str
     file_path: str
+    file_type: str = "pdf"
+    mime_type: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

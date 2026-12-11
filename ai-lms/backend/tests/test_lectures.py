@@ -90,8 +90,13 @@ def test_teacher_can_upload_lecture(mock_get_course, mock_upload):
 
 @patch("app.lectures.create_lecture.upload_pdf")
 @patch("app.lectures.create_lecture.get_course_or_404", return_value=make_course())
-def test_non_pdf_upload_is_rejected(mock_get_course, mock_upload):
+def test_text_file_upload_is_accepted(mock_get_course, mock_upload):
     fake_client = MagicMock()
+    fake_client.table.return_value.insert.return_value.execute.return_value = (
+        SimpleNamespace(
+            data=[make_lecture(file_type="txt", mime_type="text/plain")]
+        )
+    )
 
     override_user(TEACHER_ID, fake_client)
     override_teacher()
@@ -105,8 +110,9 @@ def test_non_pdf_upload_is_rejected(mock_get_course, mock_upload):
     finally:
         app.dependency_overrides.clear()
 
-    assert response.status_code == 400
-    mock_upload.assert_not_called()
+    assert response.status_code == 201
+    assert response.json()["file_type"] == "txt"
+    mock_upload.assert_called_once()
 
 
 @patch("app.lectures.create_lecture.upload_pdf")

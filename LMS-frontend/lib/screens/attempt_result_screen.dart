@@ -78,7 +78,7 @@ class _AttemptResultScreenState extends State<AttemptResultScreen> {
     return Scaffold(
       backgroundColor: palette.canvas,
       appBar: AppBar(
-        title: const Text('Exam result'),
+        title: const Text('Assessment result'),
       ),
       body: _buildBody(),
     );

@@ -53,26 +53,28 @@ def update_exam_status(
     check_course_owner(course, profile)
 
     if request.status == "published":
-        try:
-            question_response = (
-                user_client.table("questions")
-                .select("id", count="exact")
-                .eq("exam_id", exam_id_string)
-                .execute()
-            )
-        except APIError as error:
-            logger.warning("Count exam questions failed: %s", error.message)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Could not check the exam questions",
-            )
+        creation_mode = exam.get("creation_mode", "ai")
+        if creation_mode != "manual_upload":
+            try:
+                question_response = (
+                    user_client.table("questions")
+                    .select("id", count="exact")
+                    .eq("exam_id", exam_id_string)
+                    .execute()
+                )
+            except APIError as error:
+                logger.warning("Count exam questions failed: %s", error.message)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Could not check the exam questions",
+                )
 
-        question_count = question_response.count or 0
-        if question_count == 0:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Add questions before publishing this exam",
-            )
+            question_count = question_response.count or 0
+            if question_count == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Add questions before publishing this assessment",
+                )
 
     try:
         response = (

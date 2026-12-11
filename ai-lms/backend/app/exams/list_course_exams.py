@@ -27,6 +27,7 @@ from app.authentication.get_current_profile import get_current_profile
 from app.authentication.get_current_user import get_current_user
 from app.courses.check_course_owner import check_course_owner
 from app.courses.get_course_or_404 import get_course_or_404
+from app.exams.attempt_expiry import assessment_computed_status
 from app.exams.ensure_student_enrolled import ensure_student_enrolled
 from app.exams.models import ExamSummary
 
@@ -36,6 +37,11 @@ router = APIRouter()
 
 @router.get(
     "/courses/{course_id}/exams",
+    response_model=list[ExamSummary],
+    tags=["Exams"],
+)
+@router.get(
+    "/courses/{course_id}/assessments",
     response_model=list[ExamSummary],
     tags=["Exams"],
 )
@@ -69,7 +75,21 @@ def list_course_exams(
             query = query.in_("status", ["published", "closed"])
 
         response = query.order("created_at", desc=True).execute()
-        return response.data or []
+        rows = response.data or []
+
+        results = []
+        for row in rows:
+            computed_status = assessment_computed_status(row)
+            row["computed_status"] = computed_status
+
+            if role == "student" and computed_status == "scheduled":
+                row["attachment_url"] = None
+                row["attachment_name"] = None
+                row["attachment_type"] = None
+
+            results.append(row)
+
+        return results
     except APIError as error:
         logger.warning("List course exams failed: %s", error.message)
         raise HTTPException(

@@ -1,16 +1,16 @@
-# ============================================
+﻿# ============================================
 # FILE: download_lecture.py
 # FOLDER: app/lectures
 #
 # PURPOSE:
-# Returns a temporary PDF download link.
+# Returns a temporary lecture file download link.
 #
 # INPUT:
 # Lecture UUID and authenticated user.
 #
 # PROCESS:
 # Step 1: Load the visible lecture.
-# Step 2: Check that a PDF path exists.
+# Step 2: Check that a file path exists.
 # Step 3: Create and return the signed URL and expiry.
 #
 # OUTPUT:
@@ -42,12 +42,12 @@ def download_lecture(
     lecture_id_string = str(lecture_id)
     lecture = get_lecture_or_404(user_client, lecture_id_string)
 
-    # Step 2: Check that a PDF path exists.
+    # Step 2: Check that a file path exists.
     file_path = lecture.get("file_path", "")
     if len(file_path) == 0:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="This lecture has no PDF",
+            detail="This lecture has no file",
         )
 
     # Step 3: Create and return the signed URL and expiry.

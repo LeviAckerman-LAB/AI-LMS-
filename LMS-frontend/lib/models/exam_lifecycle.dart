@@ -1,4 +1,4 @@
-import '../core/json_utils.dart';
+﻿import '../core/json_utils.dart';
 import 'exam_question.dart';
 
 class ExamSummary {
@@ -8,7 +8,17 @@ class ExamSummary {
     required this.title,
     required this.description,
     required this.status,
+    this.computedStatus,
     required this.durationMinutes,
+    this.assessmentType = 'exam',
+    this.creationMode = 'ai',
+    this.attachmentUrl,
+    this.attachmentName,
+    this.attachmentType,
+    this.timeLimitMinutes = 30,
+    this.availableFrom,
+    this.dueAt,
+    this.instructions,
     this.createdAt,
     this.updatedAt,
   });
@@ -18,7 +28,17 @@ class ExamSummary {
   final String title;
   final String description;
   final String status;
+  final String? computedStatus;
   final int durationMinutes;
+  final String assessmentType;
+  final String creationMode;
+  final String? attachmentUrl;
+  final String? attachmentName;
+  final String? attachmentType;
+  final int timeLimitMinutes;
+  final String? availableFrom;
+  final String? dueAt;
+  final String? instructions;
   final String? createdAt;
   final String? updatedAt;
 
@@ -34,21 +54,112 @@ class ExamSummary {
     return status == 'closed';
   }
 
+  String get effectiveStatus {
+    final String computed = (computedStatus ?? '').trim().toLowerCase();
+    if (computed.isNotEmpty) {
+      return computed;
+    }
+    if (isDraft) {
+      return 'draft';
+    }
+    if (isClosed) {
+      return 'closed';
+    }
+    return 'open';
+  }
+
+  bool get isScheduled {
+    return effectiveStatus == 'scheduled';
+  }
+
+  bool get isOpenNow {
+    return effectiveStatus == 'open';
+  }
+
+  bool get isHardClosed {
+    return effectiveStatus == 'closed';
+  }
+
   bool get isOpenForStudents {
-    return isPublished;
+    return isOpenNow;
+  }
+
+  bool get isManualUpload {
+    return creationMode == 'manual_upload';
+  }
+
+  bool get isTimed {
+    return timeLimitMinutes > 0;
+  }
+
+  bool get hasAttachment {
+    return attachmentUrl != null && attachmentUrl!.trim().isNotEmpty;
+  }
+
+  String get assessmentTypeLabel {
+    if (assessmentType == 'quiz') {
+      return 'Quiz';
+    }
+    if (assessmentType == 'activity') {
+      return 'Activity';
+    }
+    return 'Exam';
+  }
+
+  String get creationModeLabel {
+    if (isManualUpload) {
+      return 'Manual upload';
+    }
+    return 'AI generated';
+  }
+
+  String get timeLimitLabel {
+    if (timeLimitMinutes <= 0) {
+      return 'No timer';
+    }
+    if (timeLimitMinutes == 1) {
+      return '1 min';
+    }
+    return '$timeLimitMinutes min';
+  }
+
+  String get opensLabel {
+    return _formatTimestamp(availableFrom, fallback: 'Immediately');
+  }
+
+  String get dueDateLabel {
+    return _formatTimestamp(dueAt, fallback: 'No deadline');
   }
 
   String get statusLabel {
-    if (isDraft) {
+    final String effective = effectiveStatus;
+    if (effective == 'draft') {
       return 'Draft';
     }
-    if (isPublished) {
-      return 'Published';
+    if (effective == 'scheduled') {
+      return 'Scheduled';
     }
-    if (isClosed) {
+    if (effective == 'closed') {
       return 'Closed';
     }
+    if (effective == 'open') {
+      return 'Open';
+    }
     return status;
+  }
+
+  static String _formatTimestamp(String? value, {required String fallback}) {
+    if (value == null || value.trim().isEmpty) {
+      return fallback;
+    }
+    final DateTime? parsed = DateTime.tryParse(value)?.toLocal();
+    if (parsed == null) {
+      return fallback;
+    }
+    final String month = _monthName(parsed.month);
+    final String hour = parsed.hour.toString().padLeft(2, '0');
+    final String minute = parsed.minute.toString().padLeft(2, '0');
+    return '$month ${parsed.day}, ${parsed.year} at $hour:$minute';
   }
 
   factory ExamSummary.fromJson(Map<String, dynamic> json) {
@@ -56,16 +167,69 @@ class ExamSummary {
     if (duration <= 0) {
       duration = 60;
     }
+
+    int timeLimit = JsonUtils.readInt(
+      json['time_limit_minutes'],
+      fallback: duration,
+    );
+
+    String assessmentType = JsonUtils.readString(
+      json['assessment_type'],
+      fallback: 'exam',
+    );
+    if (assessmentType.trim().isEmpty) {
+      assessmentType = 'exam';
+    }
+
+    String creationMode = JsonUtils.readString(
+      json['creation_mode'],
+      fallback: 'ai',
+    );
+    if (creationMode.trim().isEmpty) {
+      creationMode = 'ai';
+    }
+
     return ExamSummary(
       id: JsonUtils.readString(json['id']),
       courseId: JsonUtils.readString(json['course_id']),
       title: JsonUtils.readString(json['title']),
       description: JsonUtils.readString(json['description']),
       status: JsonUtils.readString(json['status']),
+      computedStatus: JsonUtils.readNullableString(json['computed_status']),
       durationMinutes: duration,
+      assessmentType: assessmentType,
+      creationMode: creationMode,
+      attachmentUrl: JsonUtils.readNullableString(json['attachment_url']),
+      attachmentName: JsonUtils.readNullableString(json['attachment_name']),
+      attachmentType: JsonUtils.readNullableString(json['attachment_type']),
+      timeLimitMinutes: timeLimit,
+      availableFrom: JsonUtils.readNullableString(json['available_from']),
+      dueAt: JsonUtils.readNullableString(json['due_at']),
+      instructions: JsonUtils.readNullableString(json['instructions']),
       createdAt: JsonUtils.readNullableString(json['created_at']),
       updatedAt: JsonUtils.readNullableString(json['updated_at']),
     );
+  }
+
+  static String _monthName(int month) {
+    const List<String> months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    if (month < 1 || month > 12) {
+      return '';
+    }
+    return months[month - 1];
   }
 }
 
@@ -96,6 +260,15 @@ class ExamAttemptStart {
     required this.questions,
     required this.savedAnswers,
     this.startedAt,
+    this.timeLimitMinutes = 30,
+    this.assessmentType = 'exam',
+    this.creationMode = 'ai',
+    this.instructions,
+    this.attachmentUrl,
+    this.attachmentName,
+    this.attachmentType,
+    this.expiresAt,
+    this.remainingSeconds,
   });
 
   final String attemptId;
@@ -103,9 +276,40 @@ class ExamAttemptStart {
   final String examTitle;
   final String courseId;
   final int durationMinutes;
+  final int timeLimitMinutes;
+  final String assessmentType;
+  final String creationMode;
+  final String? instructions;
+  final String? attachmentUrl;
+  final String? attachmentName;
+  final String? attachmentType;
+  final String? expiresAt;
+  final int? remainingSeconds;
   final String? startedAt;
   final List<ExamQuestion> questions;
   final List<SavedExamAnswer> savedAnswers;
+
+  bool get isTimed {
+    return timeLimitMinutes > 0;
+  }
+
+  bool get hasDeadline {
+    if (remainingSeconds != null) {
+      return true;
+    }
+    if (expiresAt != null && expiresAt!.trim().isNotEmpty) {
+      return true;
+    }
+    return false;
+  }
+
+  bool get isManualUpload {
+    return creationMode == 'manual_upload';
+  }
+
+  bool get hasAttachment {
+    return attachmentUrl != null && attachmentUrl!.trim().isNotEmpty;
+  }
 
   factory ExamAttemptStart.fromJson(Map<String, dynamic> json) {
     final List<ExamQuestion> questions = <ExamQuestion>[];
@@ -135,12 +339,38 @@ class ExamAttemptStart {
       duration = 60;
     }
 
+    int timeLimit = JsonUtils.readInt(
+      json['time_limit_minutes'],
+      fallback: duration,
+    );
+
+    int? remainingSeconds;
+    final dynamic rawRemaining = json['remaining_seconds'];
+    if (rawRemaining is num) {
+      remainingSeconds = rawRemaining.toInt();
+    }
+
     return ExamAttemptStart(
       attemptId: JsonUtils.readString(json['attempt_id']),
       examId: JsonUtils.readString(json['exam_id']),
       examTitle: JsonUtils.readString(json['exam_title']),
       courseId: JsonUtils.readString(json['course_id']),
       durationMinutes: duration,
+      timeLimitMinutes: timeLimit,
+      assessmentType: JsonUtils.readString(
+        json['assessment_type'],
+        fallback: 'exam',
+      ),
+      creationMode: JsonUtils.readString(
+        json['creation_mode'],
+        fallback: 'ai',
+      ),
+      instructions: JsonUtils.readNullableString(json['instructions']),
+      attachmentUrl: JsonUtils.readNullableString(json['attachment_url']),
+      attachmentName: JsonUtils.readNullableString(json['attachment_name']),
+      attachmentType: JsonUtils.readNullableString(json['attachment_type']),
+      expiresAt: JsonUtils.readNullableString(json['expires_at']),
+      remainingSeconds: remainingSeconds,
       startedAt: JsonUtils.readNullableString(json['started_at']),
       questions: questions,
       savedAnswers: savedAnswers,
@@ -217,10 +447,13 @@ class AttemptResult {
     required this.courseTitle,
     required this.status,
     required this.answers,
+    this.assessmentType = 'exam',
     this.score,
     this.totalPoints,
     this.startedAt,
     this.submittedAt,
+    this.submissionFileUrl,
+    this.submissionFileName,
   });
 
   final String attemptId;
@@ -229,10 +462,13 @@ class AttemptResult {
   final String courseId;
   final String courseTitle;
   final String status;
+  final String assessmentType;
   final int? score;
   final int? totalPoints;
   final String? startedAt;
   final String? submittedAt;
+  final String? submissionFileUrl;
+  final String? submissionFileName;
   final List<AttemptReviewAnswer> answers;
 
   int get percentage {
@@ -244,6 +480,11 @@ class AttemptResult {
 
   bool get isGraded {
     return status == 'graded' || status == 'submitted';
+  }
+
+  bool get hasSubmissionFile {
+    return submissionFileUrl != null &&
+        submissionFileUrl!.trim().isNotEmpty;
   }
 
   factory AttemptResult.fromJson(Map<String, dynamic> json) {
@@ -266,10 +507,20 @@ class AttemptResult {
       courseId: JsonUtils.readString(json['course_id']),
       courseTitle: JsonUtils.readString(json['course_title']),
       status: JsonUtils.readString(json['status']),
+      assessmentType: JsonUtils.readString(
+        json['assessment_type'],
+        fallback: 'exam',
+      ),
       score: _readNullableInt(json['score']),
       totalPoints: _readNullableInt(json['total_points']),
       startedAt: JsonUtils.readNullableString(json['started_at']),
       submittedAt: JsonUtils.readNullableString(json['submitted_at']),
+      submissionFileUrl: JsonUtils.readNullableString(
+        json['submission_file_url'],
+      ),
+      submissionFileName: JsonUtils.readNullableString(
+        json['submission_file_name'],
+      ),
       answers: answers,
     );
   }
@@ -340,6 +591,8 @@ class TeacherExamResult {
     this.score,
     this.totalPoints,
     this.submittedAt,
+    this.submissionFileUrl,
+    this.submissionFileName,
   });
 
   final String attemptId;
@@ -350,6 +603,8 @@ class TeacherExamResult {
   final int? score;
   final int? totalPoints;
   final String? submittedAt;
+  final String? submissionFileUrl;
+  final String? submissionFileName;
 
   String get displayName {
     if (fullName.trim().isNotEmpty) {
@@ -368,6 +623,11 @@ class TeacherExamResult {
     return '$score / $totalPoints';
   }
 
+  bool get hasSubmissionFile {
+    return submissionFileUrl != null &&
+        submissionFileUrl!.trim().isNotEmpty;
+  }
+
   factory TeacherExamResult.fromJson(Map<String, dynamic> json) {
     return TeacherExamResult(
       attemptId: JsonUtils.readString(json['attempt_id']),
@@ -378,6 +638,12 @@ class TeacherExamResult {
       score: AttemptResult._readNullableInt(json['score']),
       totalPoints: AttemptResult._readNullableInt(json['total_points']),
       submittedAt: JsonUtils.readNullableString(json['submitted_at']),
+      submissionFileUrl: JsonUtils.readNullableString(
+        json['submission_file_url'],
+      ),
+      submissionFileName: JsonUtils.readNullableString(
+        json['submission_file_name'],
+      ),
     );
   }
 }

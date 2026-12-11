@@ -27,6 +27,7 @@ from app.authentication.get_current_profile import get_current_profile
 from app.authentication.get_current_user import get_current_user
 from app.courses.check_course_owner import check_course_owner
 from app.courses.get_course_or_404 import get_course_or_404
+from app.exams.attempt_expiry import assessment_computed_status
 from app.exams.ensure_student_enrolled import ensure_student_enrolled
 from app.exams.get_exam_or_404 import get_exam_or_404
 from app.exams.models import ExamQuestionResponse
@@ -63,6 +64,20 @@ def get_exam_questions(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Exam not found",
             )
+
+        computed_status = assessment_computed_status(exam)
+        if computed_status == "scheduled":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Assessment is not open yet.",
+            )
+
+        if computed_status == "closed":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Assessment is already closed.",
+            )
+
         table_name = "student_exam_questions"
     else:
         raise HTTPException(

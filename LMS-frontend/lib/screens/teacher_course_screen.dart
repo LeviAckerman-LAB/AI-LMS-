@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/file_type_utils.dart';
 import '../models/course.dart';
 import '../models/enrollment.dart';
 import '../models/exam_lifecycle.dart';
@@ -10,6 +11,7 @@ import '../models/lecture.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/file_type_badge.dart';
 import '../widgets/inline_banner.dart';
 import 'attempt_result_screen.dart';
 
@@ -296,17 +298,24 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
   Future<void> _uploadLecture() async {
     final PlatformFile? picked = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: <String>['pdf'],
+      allowedExtensions: FileTypeHelper.allowedExtensions,
     );
     if (picked == null) {
       return;
     }
 
     final List<int> bytes = await picked.readAsBytes();
+    if (bytes.length > 10 * 1024 * 1024) {
+      setState(() {
+        _errorMessage = 'Lecture files must be 10 MB or smaller.';
+      });
+      return;
+    }
 
     String title = picked.name;
-    if (title.toLowerCase().endsWith('.pdf')) {
-      title = title.substring(0, title.length - 4);
+    final int dotIndex = title.lastIndexOf('.');
+    if (dotIndex > 0) {
+      title = title.substring(0, dotIndex);
     }
     title = title.replaceAll('_', ' ').trim();
     if (title.isEmpty) {
@@ -391,7 +400,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
       }
       _tabController.animateTo(3);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Draft exam generated')),
+        const SnackBar(content: Text('Draft assessment generated')),
       );
     } on ApiException catch (error) {
       if (!mounted) {
@@ -407,7 +416,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
       }
       setState(() {
         _isBusy = false;
-        _errorMessage = 'Could not generate the exam.';
+        _errorMessage = 'Could not generate the assessment.';
       });
     }
   }
@@ -440,7 +449,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
       }
       setState(() {
         _isBusy = false;
-        _errorMessage = 'Could not update the exam.';
+        _errorMessage = 'Could not update the assessment.';
       });
     }
   }
@@ -451,7 +460,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
       builder: (BuildContext context) {
         return AlertDialog(
           title: const Text('Delete draft?'),
-          content: Text('Delete "${exam.title}" and its questions?'),
+          content: Text('Delete "${exam.title}" and its related data?'),
           actions: <Widget>[
             TextButton(
               onPressed: () {
@@ -500,7 +509,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
       }
       setState(() {
         _isBusy = false;
-        _errorMessage = 'Could not delete the exam.';
+        _errorMessage = 'Could not delete the assessment.';
       });
     }
   }
@@ -548,7 +557,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
                     if (results.isEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Text('No student has attempted this exam yet.'),
+                        child: Text('No student has attempted this assessment yet.'),
                       )
                     else
                       Flexible(
@@ -612,7 +621,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
       }
       setState(() {
         _isBusy = false;
-        _errorMessage = 'Could not load exam results.';
+        _errorMessage = 'Could not load assessment results.';
       });
     }
   }
@@ -643,7 +652,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
     } catch (error) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Could not open the lecture PDF.';
+          _errorMessage = 'Could not open the lecture file.';
         });
       }
     }
@@ -748,7 +757,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
           title: const Text('Delete course?'),
           content: const Text(
             'This only works when no students are enrolled. '
-            'Lectures, exams, and codes will be removed.',
+                  'Lectures, assessments, and codes will be removed.',
           ),
           actions: <Widget>[
             TextButton(
@@ -808,7 +817,7 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
             Tab(text: 'Enrollment'),
             Tab(text: 'Students'),
             Tab(text: 'Lectures'),
-            Tab(text: 'Exams'),
+            Tab(text: 'Assessments'),
           ],
         ),
         actions: <Widget>[
@@ -1136,16 +1145,17 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
               FilledButton.icon(
                 onPressed: _isBusy ? null : _uploadLecture,
                 icon: const Icon(Icons.upload_file_rounded, size: 18),
-                label: const Text('Upload PDF'),
+                label: const Text('Upload file'),
               ),
             ],
           ),
           const SizedBox(height: 10),
           if (_lectures.isEmpty)
             const _EmptyTab(
-              icon: Icons.picture_as_pdf_outlined,
+              icon: Icons.folder_open_rounded,
               title: 'No lectures yet',
-              message: 'Upload a PDF lecture, then generate an AI exam from it.',
+              message:
+                  'Upload a lecture file, then generate an AI assessment from it.',
             )
           else
             for (final Lecture lecture in _lectures) ...<Widget>[
@@ -1161,9 +1171,10 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        const Icon(
-                          Icons.picture_as_pdf_rounded,
-                          color: AppColors.danger,
+                        FileTypeBadge(
+                          fileType: lecture.normalizedFileType,
+                          fileName: lecture.fileName,
+                          compact: true,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -1225,16 +1236,16 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen>
         padding: const EdgeInsets.all(20),
         children: <Widget>[
           Text(
-            'Exams',
+            'Assessments',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 10),
           if (_exams.isEmpty)
             const _EmptyTab(
-              icon: Icons.quiz_outlined,
-              title: 'No exams yet',
+              icon: Icons.assignment_outlined,
+              title: 'No assessments yet',
               message:
-                  'Generate an exam from a lecture, then publish it for students.',
+                  'Generate an assessment from a lecture, then publish it for students.',
             )
           else
             for (final ExamSummary exam in _exams) ...<Widget>[
@@ -1343,11 +1354,11 @@ class _ExamStatusChip extends StatelessWidget {
     final MonochromePalette palette = AppTheme.paletteOf(context);
     Color background = palette.subtleFill;
     Color foreground = palette.textSecondary;
-    if (exam.isPublished) {
+    if (exam.isOpenNow) {
       background = palette.accent;
       foreground = palette.onAccent;
     }
-    if (exam.isClosed) {
+    if (exam.isHardClosed || exam.isScheduled) {
       background = palette.subtleFill;
       foreground = palette.textMuted;
     }

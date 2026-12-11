@@ -40,7 +40,17 @@ class ExamSummary(BaseModel):
     title: str
     description: str
     status: str
+    computed_status: str | None = None
     duration_minutes: int
+    assessment_type: str = "exam"
+    creation_mode: str = "ai"
+    attachment_url: str | None = None
+    attachment_name: str | None = None
+    attachment_type: str | None = None
+    time_limit_minutes: int = 30
+    available_from: datetime | None = None
+    due_at: datetime | None = None
+    instructions: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -62,7 +72,7 @@ class ExamQuestionResponse(BaseModel):
 
 class ExamStatusUpdate(BaseModel):
 
-    status: str = Field(pattern="^(published|closed)$")
+    status: str = Field(pattern="^(draft|published|closed)$")
 
 
 class SavedAnswer(BaseModel):
@@ -78,6 +88,15 @@ class ExamAttemptStart(BaseModel):
     exam_title: str
     course_id: str
     duration_minutes: int
+    time_limit_minutes: int = 30
+    assessment_type: str = "exam"
+    creation_mode: str = "ai"
+    instructions: str | None = None
+    attachment_url: str | None = None
+    attachment_name: str | None = None
+    attachment_type: str | None = None
+    expires_at: datetime | None = None
+    remaining_seconds: int | None = None
     started_at: datetime | None = None
     questions: list[ExamQuestionResponse]
     saved_answers: list[SavedAnswer] = []
@@ -124,10 +143,13 @@ class AttemptResult(BaseModel):
     course_id: str
     course_title: str
     status: str
+    assessment_type: str = "exam"
     score: int | None = None
     total_points: int | None = None
     started_at: datetime | None = None
     submitted_at: datetime | None = None
+    submission_file_url: str | None = None
+    submission_file_name: str | None = None
     answers: list[AttemptReviewAnswer] = []
 
 
@@ -141,6 +163,24 @@ class TeacherExamResult(BaseModel):
     score: int | None = None
     total_points: int | None = None
     submitted_at: datetime | None = None
+    submission_file_url: str | None = None
+    submission_file_name: str | None = None
+
+
+class AssessmentAttachmentDownload(BaseModel):
+
+    exam_id: str
+    file_name: str
+    signed_url: str
+    expires_in: int
+
+
+class AttemptSubmissionDownload(BaseModel):
+
+    attempt_id: str
+    file_name: str
+    signed_url: str
+    expires_in: int
 
 
 class MyExamResult(BaseModel):

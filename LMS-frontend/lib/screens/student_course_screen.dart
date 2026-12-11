@@ -1,3 +1,13 @@
+/*
+ * FILE: student_course_screen.dart
+ * PURPOSE: Monochrome Liquid Glass course workspace for an enrolled student.
+ * INPUT: Enrolled `Course`, authenticated `UserProfile`, `getLectures()`,
+ *        `getCourseExams()`, and `getMyResults()`.
+ * PROCESS: Loads lectures, published/closed assessments, and attempt results,
+ *          then renders the course header, assessment table, and file list.
+ * OUTPUT: Opens `TakeExamScreen`, `AttemptResultScreen`, or a signed file URL.
+ */
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,7 +18,10 @@ import '../models/user_profile.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/file_type_badge.dart';
 import '../widgets/inline_banner.dart';
+import '../widgets/liquid_glass_container.dart';
+import '../widgets/student_assessments_table.dart';
 import 'attempt_result_screen.dart';
 import 'take_exam_screen.dart';
 
@@ -49,7 +62,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
       final List<Lecture> lectures =
           await ApiService.instance.getLectures(widget.course.id);
       final List<ExamSummary> exams =
-          await ApiService.instance.getCourseExams(widget.course.id);
+          await ApiService.instance.getCourseAssessments(widget.course.id);
       final List<MyExamResult> results =
           await ApiService.instance.getMyResults();
       if (!mounted) {
@@ -86,7 +99,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
     }
   }
 
-  Future<void> _openPdf(Lecture lecture) async {
+  Future<void> _openLecture(Lecture lecture) async {
     setState(() {
       _openingLectureId = lecture.id;
       _errorMessage = null;
@@ -101,7 +114,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
       );
       if (!opened && mounted) {
         setState(() {
-          _errorMessage = 'The PDF could not be opened in a new window.';
+          _errorMessage = 'The file could not be opened in a new window.';
         });
       }
     } on ApiException catch (error) {
@@ -113,7 +126,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'The PDF could not be opened.';
+          _errorMessage = 'The file could not be opened.';
         });
       }
     } finally {
@@ -125,11 +138,11 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
     }
   }
 
-  Future<void> _startExam(ExamSummary exam) async {
+  Future<void> _startAssessment(StudentAssessmentEntry entry) async {
     final bool? finished = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (BuildContext context) {
-          return TakeExamScreen(exam: exam);
+          return TakeExamScreen(exam: entry.assessment);
         },
       ),
     );
@@ -138,11 +151,14 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
     }
   }
 
-  Future<void> _viewResult(MyExamResult result) async {
+  Future<void> _viewResult(StudentAssessmentEntry entry) async {
+    if (entry.result == null) {
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) {
-          return AttemptResultScreen(attemptId: result.attemptId);
+          return AttemptResultScreen(attemptId: entry.result!.attemptId);
         },
       ),
     );
@@ -158,12 +174,27 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
     return null;
   }
 
+  List<StudentAssessmentEntry> get _assessmentEntries {
+    final List<StudentAssessmentEntry> entries = <StudentAssessmentEntry>[];
+    for (final ExamSummary exam in _exams) {
+      entries.add(
+        StudentAssessmentEntry(
+          course: widget.course,
+          assessment: exam,
+          result: _resultForExam(exam),
+        ),
+      );
+    }
+    return entries;
+  }
+
   @override
   Widget build(BuildContext context) {
     final MonochromePalette palette = AppTheme.paletteOf(context);
     return Scaffold(
       backgroundColor: palette.canvas,
       appBar: AppBar(
+        backgroundColor: palette.canvas,
         title: Text(widget.course.title),
       ),
       body: RefreshIndicator(
@@ -172,7 +203,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
           children: <Widget>[
-            _buildCourseHeader(),
+            _buildCourseHeader(palette),
             const SizedBox(height: 18),
             if (_errorMessage != null) ...<Widget>[
               InlineBanner(
@@ -197,7 +228,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Exams',
+                      'Assessments',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -208,28 +239,12 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (_exams.isEmpty)
-                const _InfoCard(
-                  icon: Icons.quiz_outlined,
-                  title: 'No exams yet',
-                  message:
-                      'Published exams from your teacher will appear here.',
-                )
-              else
-                for (final ExamSummary exam in _exams) ...<Widget>[
-                  _ExamCard(
-                    exam: exam,
-                    result: _resultForExam(exam),
-                    onStart: () {
-                      _startExam(exam);
-                    },
-                    onViewResult: (MyExamResult result) {
-                      _viewResult(result);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              const SizedBox(height: 18),
+              StudentAssessmentsTable(
+                entries: _assessmentEntries,
+                onOpen: _startAssessment,
+                onViewResult: _viewResult,
+              ),
+              const SizedBox(height: 22),
               Row(
                 children: <Widget>[
                   Expanded(
@@ -246,8 +261,9 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
               ),
               const SizedBox(height: 10),
               if (_lectures.isEmpty)
-                const _InfoCard(
-                  icon: Icons.picture_as_pdf_outlined,
+                _InfoCard(
+                  palette: palette,
+                  icon: Icons.folder_open_rounded,
                   title: 'No lectures yet',
                   message: 'Your teacher has not uploaded course material yet.',
                 )
@@ -257,7 +273,7 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
                     lecture: lecture,
                     isOpening: _openingLectureId == lecture.id,
                     onOpen: () {
-                      _openPdf(lecture);
+                      _openLecture(lecture);
                     },
                   ),
                   const SizedBox(height: 10),
@@ -269,142 +285,37 @@ class _StudentCourseScreenState extends State<StudentCourseScreen> {
     );
   }
 
-  Widget _buildCourseHeader() {
-    return Container(
-      width: double.infinity,
+  Widget _buildCourseHeader(MonochromePalette palette) {
+    return LiquidGlassContainer(
+      borderRadius: AppRadii.card,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: AppColors.emeraldGradient,
-        ),
-        borderRadius: BorderRadius.circular(AppRadii.extraLarge),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Icon(Icons.menu_book_rounded, color: Colors.white, size: 28),
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: palette.accent,
+              borderRadius: BorderRadius.circular(AppRadii.button),
+            ),
+            child: Icon(
+              Icons.menu_book_rounded,
+              color: palette.onAccent,
+              size: 22,
+            ),
+          ),
           const SizedBox(height: 14),
           Text(
             widget.course.title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
+            style: Theme.of(context).textTheme.headlineLarge,
           ),
           const SizedBox(height: 6),
           Text(
             widget.course.description,
-            style: const TextStyle(
-              color: AppColors.lightGray,
-              fontSize: 12.5,
-              height: 1.5,
-              fontWeight: FontWeight.w500,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: palette.textSecondary,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ExamCard extends StatelessWidget {
-  const _ExamCard({
-    required this.exam,
-    required this.result,
-    required this.onStart,
-    required this.onViewResult,
-  });
-
-  final ExamSummary exam;
-  final MyExamResult? result;
-  final VoidCallback onStart;
-  final ValueChanged<MyExamResult> onViewResult;
-
-  @override
-  Widget build(BuildContext context) {
-    final MonochromePalette palette = AppTheme.paletteOf(context);
-    final MyExamResult? submittedResult = result;
-    final bool hasResult = submittedResult != null &&
-        submittedResult.status != 'in_progress';
-    final bool canStart = exam.isPublished && !hasResult;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: palette.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(
-                exam.isClosed ? Icons.lock_clock_rounded : Icons.quiz_rounded,
-                color: exam.isClosed ? AppColors.textMuted : AppColors.indigo,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  exam.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              _StatusChip(label: exam.statusLabel, status: exam.status),
-            ],
-          ),
-          if (exam.description.trim().isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              exam.description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              Icon(
-                Icons.timer_outlined,
-                size: 15,
-                color: AppColors.textMuted,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '${exam.durationMinutes} minutes',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const Spacer(),
-              if (hasResult)
-                TextButton.icon(
-                  onPressed: () {
-                    onViewResult(submittedResult);
-                  },
-                  icon: const Icon(Icons.visibility_outlined, size: 17),
-                  label: Text('Score ${submittedResult.scoreLabel}'),
-                )
-              else if (canStart)
-                FilledButton.icon(
-                  onPressed: onStart,
-                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                  label: Text(
-                    submittedResult == null ? 'Start exam' : 'Resume exam',
-                  ),
-                )
-              else
-                Text(
-                  exam.isClosed ? 'Closed' : 'Not open',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-            ],
           ),
         ],
       ),
@@ -440,19 +351,7 @@ class _LectureCard extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: palette.subtleFill,
-                  borderRadius: BorderRadius.circular(AppRadii.button),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Icon(
-                  Icons.picture_as_pdf_rounded,
-                  color: palette.textPrimary,
-                ),
-              ),
+              FileTypeBadge(fileType: lecture.fileType, fileName: lecture.fileName),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -466,7 +365,9 @@ class _LectureCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      lecture.fileSizeText,
+                      '${lecture.fileName} · ${lecture.fileSizeText}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -479,10 +380,10 @@ class _LectureCard extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                const Icon(
+                Icon(
                   Icons.open_in_new_rounded,
                   size: 20,
-                  color: AppColors.textMuted,
+                  color: palette.textMuted,
                 ),
             ],
           ),
@@ -492,51 +393,15 @@ class _LectureCard extends StatelessWidget {
   }
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label, required this.status});
-
-  final String label;
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final MonochromePalette palette = AppTheme.paletteOf(context);
-    Color background = palette.subtleFill;
-    Color foreground = palette.textSecondary;
-    if (status == 'published') {
-      background = palette.accent;
-      foreground = palette.onAccent;
-    }
-    if (status == 'closed') {
-      background = palette.subtleFill;
-      foreground = palette.textMuted;
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(color: palette.border),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          color: foreground,
-        ),
-      ),
-    );
-  }
-}
-
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
+    required this.palette,
     required this.icon,
     required this.title,
     required this.message,
   });
 
+  final MonochromePalette palette;
   final IconData icon;
   final String title;
   final String message;
@@ -547,13 +412,13 @@ class _InfoCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadii.large),
-        border: Border.all(color: AppColors.border),
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: palette.border),
       ),
       child: Column(
         children: <Widget>[
-          Icon(icon, size: 34, color: AppColors.textMuted),
+          Icon(icon, size: 32, color: palette.textMuted),
           const SizedBox(height: 10),
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
