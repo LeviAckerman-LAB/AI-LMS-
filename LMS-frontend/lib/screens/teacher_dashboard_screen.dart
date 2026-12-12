@@ -136,8 +136,8 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   Future<void> _loadCodeStatuses(List<Course> courses) async {
     for (final Course course in courses.take(10)) {
       try {
-        final EnrollmentCodeStatus status =
-            await ApiService.instance.getEnrollmentCodeStatus(course.id);
+        final EnrollmentCodeStatus status = await ApiService.instance
+            .getEnrollmentCodeStatus(course.id);
         if (!mounted) {
           return;
         }
@@ -168,8 +168,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       });
     }
 
-    final List<TeacherAssessmentEntry> collected =
-        <TeacherAssessmentEntry>[];
+    final List<TeacherAssessmentEntry> collected = <TeacherAssessmentEntry>[];
     for (final Course course in source) {
       try {
         final List<ExamSummary> assessments = await ApiService.instance
@@ -517,8 +516,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   }
 
   Future<void> _editAssessmentSchedule(TeacherAssessmentEntry entry) async {
-    final AssessmentScheduleDraft? draft =
-        await showAssessmentScheduleDialog(
+    final AssessmentScheduleDraft? draft = await showAssessmentScheduleDialog(
       context,
       title: entry.assessment.title,
       availableFrom: entry.assessment.availableFrom,
@@ -570,10 +568,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       final String url = await ApiService.instance.getAssessmentAttachmentUrl(
         entry.assessment.id,
       );
-      await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.platformDefault,
-      );
+      await launchUrl(Uri.parse(url), mode: LaunchMode.platformDefault);
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -591,9 +586,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     }
   }
 
-  Future<void> _toggleAssessmentPublish(
-    TeacherAssessmentEntry entry,
-  ) async {
+  Future<void> _toggleAssessmentPublish(TeacherAssessmentEntry entry) async {
     String targetStatus = 'published';
     if (entry.assessment.isPublished) {
       targetStatus = 'draft';
@@ -945,62 +938,26 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-        children: children,
+        children: <Widget>[
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1240),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildCoursesPage() {
-    final MonochromePalette palette = AppTheme.paletteOf(context);
     final List<Course> visible = _filteredCourses;
 
     return _scroll(<Widget>[
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'FACULTY WORKSPACE',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.6,
-                    color: palette.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Teach and assess',
-                  style: Theme.of(context).textTheme.headlineLarge,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Hello, ${widget.user.firstName}. Manage courses, enrollment '
-                  'codes, lecture uploads, and assessments.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          SizedBox(
-            height: 48,
-            child: FilledButton.icon(
-              onPressed: _isCreating ? null : _createCourse,
-              icon: Icon(
-                _isCreating ? Icons.hourglass_top_rounded : Icons.add_rounded,
-                size: 18,
-              ),
-              label: Text(_isCreating ? 'Creating...' : 'New course'),
-            ),
-          ),
-        ],
-      ),
+      _buildCoursesHeader(),
       const SizedBox(height: 18),
       if (_errorMessage != null) ...<Widget>[
         InlineBanner(
@@ -1013,35 +970,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         ),
         const SizedBox(height: 16),
       ],
-      _buildStatsRow(palette),
-      const SizedBox(height: 16),
-      _buildPdfPolicyCard(palette),
+      _buildStatsRow(),
       const SizedBox(height: 20),
-      LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          if (constraints.maxWidth < 620) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _buildSearchField(),
-                const SizedBox(height: 16),
-                _buildCourseGrid(visible),
-              ],
-            );
-          }
-          return Row(
-            children: <Widget>[
-              Expanded(child: _buildSearchField()),
-              const SizedBox(width: 12),
-              IconButton(
-                onPressed: _loadCourses,
-                tooltip: 'Refresh courses',
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-              ),
-            ],
-          );
-        },
-      ),
+      _buildSearchRow(),
       const SizedBox(height: 20),
       Row(
         children: <Widget>[
@@ -1085,7 +1016,69 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     ]);
   }
 
-  Widget _buildStatsRow(MonochromePalette palette) {
+  Widget _buildCoursesHeader() {
+    final MonochromePalette palette = AppTheme.paletteOf(context);
+    final Widget titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'FACULTY WORKSPACE',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.6,
+            color: palette.textMuted,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Teach and assess',
+          style: Theme.of(context).textTheme.headlineLarge,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Hello, ${widget.user.firstName}. Manage courses, enrollment '
+          'codes, lecture uploads, and assessments.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
+        ),
+      ],
+    );
+    final Widget createButton = FilledButton.icon(
+      onPressed: _isCreating ? null : _createCourse,
+      icon: Icon(
+        _isCreating ? Icons.hourglass_top_rounded : Icons.add_rounded,
+        size: 18,
+      ),
+      label: Text(_isCreating ? 'Creating...' : 'New course'),
+    );
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        if (constraints.maxWidth < 600) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              titleBlock,
+              const SizedBox(height: 14),
+              SizedBox(width: double.infinity, height: 48, child: createButton),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Expanded(child: titleBlock),
+            const SizedBox(width: 16),
+            SizedBox(height: 48, child: createButton),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStatsRow() {
     final List<Widget> cards = <Widget>[
       _StatCard(
         label: 'Courses',
@@ -1098,14 +1091,14 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         icon: Icons.vpn_key_outlined,
       ),
       _StatCard(
-        label: 'Upload limit',
-        value: '10 MB',
-        icon: Icons.upload_file_outlined,
+        label: 'Assessments',
+        value: '${_assessmentEntries.length}',
+        icon: Icons.assignment_outlined,
       ),
       _StatCard(
-        label: 'Instructor',
-        value: widget.user.roleLabel,
-        icon: Icons.verified_outlined,
+        label: 'Max upload',
+        value: '50 MB',
+        icon: Icons.upload_file_outlined,
       ),
     ];
     return LayoutBuilder(
@@ -1128,63 +1121,34 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     );
   }
 
-  Widget _buildPdfPolicyCard(MonochromePalette palette) {
-    return LiquidGlassContainer(
-      borderRadius: AppRadii.card,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: palette.accent,
-              borderRadius: BorderRadius.circular(AppRadii.button),
-            ),
-            child: Icon(
-              Icons.upload_file_rounded,
-              size: 21,
-              color: palette.onAccent,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Uploads and attachments',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Documents, slides, sheets, text, code, archives, packet '
-                  'tracers, and images up to 10 MB. Upload inside a course.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: palette.subtleFill,
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              border: Border.all(color: palette.border),
-            ),
-            child: Text(
-              'READY',
-              style: TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
-                color: palette.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
+  Widget _buildSearchRow() {
+    final Widget searchField = _buildSearchField();
+    final Widget refreshButton = IconButton(
+      onPressed: _loadCourses,
+      tooltip: 'Refresh courses',
+      icon: const Icon(Icons.refresh_rounded, size: 20),
+    );
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        if (constraints.maxWidth < 620) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              searchField,
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: refreshButton),
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            Expanded(child: searchField),
+            const SizedBox(width: 12),
+            refreshButton,
+          ],
+        );
+      },
     );
   }
 
@@ -1218,11 +1182,15 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   Widget _buildCourseGrid(List<Course> courses) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final bool twoUp = constraints.maxWidth >= 720;
-        const double spacing = 14;
-        final double width = twoUp
-            ? (constraints.maxWidth - spacing) / 2
-            : constraints.maxWidth;
+        int columns = 1;
+        if (constraints.maxWidth >= 1080) {
+          columns = 3;
+        } else if (constraints.maxWidth >= 680) {
+          columns = 2;
+        }
+        const double spacing = 16;
+        final double width =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
@@ -1281,7 +1249,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-              'Assessments, quizzes, and activities.',
+            'Assessments, quizzes, and activities.',
             style: Theme.of(context).textTheme.headlineLarge,
           ),
           const SizedBox(height: 6),
@@ -1290,9 +1258,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
             child: Text(
               'Upload a prepared assessment file or generate one from a lecture. '
               'Publish when you are ready for students to open it.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: palette.textSecondary,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
             ),
           ),
         ],
@@ -1307,9 +1275,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
             onPressed: _isUploadingAssessment ? null : _uploadAssessment,
             icon: const Icon(Icons.upload_file_rounded, size: 18),
             label: Text(
-              _isUploadingAssessment
-                  ? 'Uploading...'
-                  : 'Upload assessment',
+              _isUploadingAssessment ? 'Uploading...' : 'Upload assessment',
             ),
           ),
           OutlinedButton.icon(
@@ -1342,12 +1308,12 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           onAction: _createCourse,
         )
       else if (!_isLoading)
-              TeacherAssessmentsTable(
-                entries: _assessmentEntries,
-                onDownload: _downloadAssessment,
-                onEditSchedule: _editAssessmentSchedule,
-                onTogglePublish: _toggleAssessmentPublish,
-                onDelete: _deleteAssessment,
+        TeacherAssessmentsTable(
+          entries: _assessmentEntries,
+          onDownload: _downloadAssessment,
+          onEditSchedule: _editAssessmentSchedule,
+          onTogglePublish: _toggleAssessmentPublish,
+          onDelete: _deleteAssessment,
         ),
     ]);
   }
@@ -1388,9 +1354,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
           const SizedBox(height: 6),
           Text(
             'Review your teaching profile, appearance, and secure session.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: palette.textSecondary,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
           ),
         ],
       ),
@@ -1438,8 +1404,10 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.subtleFill,
                     borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -1472,7 +1440,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Switch between Light and Dark monochrome canvas.',
+                        'Switch between Light and Dark monochrome.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
@@ -1487,12 +1455,15 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
             const SizedBox(height: 16),
             Row(
               children: <Widget>[
-                Icon(Icons.shield_outlined,
-                    size: 18, color: palette.textPrimary),
+                Icon(
+                  Icons.shield_outlined,
+                  size: 18,
+                  color: palette.textPrimary,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Signed in with a secure bearer token stored on this device.',
+                    'Secured',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -1555,9 +1526,9 @@ class _StatCard extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              fontSize: 26,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineMedium?.copyWith(fontSize: 26),
           ),
         ],
       ),
@@ -1626,13 +1597,9 @@ class _TeacherCourseCard extends StatelessWidget {
       codeLabel = 'No code yet';
     }
 
-    return Container(
+    return LiquidGlassContainer(
+      borderRadius: AppRadii.card,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: palette.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -1653,8 +1620,7 @@ class _TeacherCourseCard extends StatelessWidget {
               ),
               const Spacer(),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: palette.subtleFill,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -1698,8 +1664,11 @@ class _TeacherCourseCard extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
-                Icon(Icons.vpn_key_outlined,
-                    size: 16, color: palette.textPrimary),
+                Icon(
+                  Icons.vpn_key_outlined,
+                  size: 16,
+                  color: palette.textPrimary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1732,30 +1701,43 @@ class _TeacherCourseCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: SizedBox(
-                  height: 46,
-                  child: OutlinedButton(
-                    onPressed: onOpen,
-                    child: const Text('Manage course'),
-                  ),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final Widget manageButton = SizedBox(
+                height: 46,
+                child: OutlinedButton(
+                  onPressed: onOpen,
+                  child: const Text('Manage course'),
                 ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
+              );
+              final Widget examButton = SizedBox(
                 height: 46,
                 child: FilledButton(
                   onPressed: onGenerate,
-                  child: const Text('Assessments'),
+                  child: const Text('AI Exam'),
                 ),
-              ),
-            ],
+              );
+              if (constraints.maxWidth < 300) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    manageButton,
+                    const SizedBox(height: 8),
+                    examButton,
+                  ],
+                );
+              }
+              return Row(
+                children: <Widget>[
+                  Expanded(child: manageButton),
+                  const SizedBox(width: 8),
+                  examButton,
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
 }
-

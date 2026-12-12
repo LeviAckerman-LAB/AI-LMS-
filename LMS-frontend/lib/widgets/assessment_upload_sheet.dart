@@ -58,8 +58,7 @@ class _AssessmentUploadSheet extends StatefulWidget {
 
 class _AssessmentUploadSheetState extends State<_AssessmentUploadSheet> {
   final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _instructionsController =
-      TextEditingController();
+  final TextEditingController _instructionsController = TextEditingController();
 
   String? _courseId;
   String _assessmentType = 'exam';
@@ -172,13 +171,7 @@ class _AssessmentUploadSheetState extends State<_AssessmentUploadSheet> {
     if (time == null) {
       return null;
     }
-    return DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
-    );
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 
   Future<void> _pickAvailableFrom() async {
@@ -288,10 +281,7 @@ class _AssessmentUploadSheetState extends State<_AssessmentUploadSheet> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Icon(
-                      Icons.assignment_add,
-                      color: palette.textPrimary,
-                    ),
+                    Icon(Icons.assignment_add, color: palette.textPrimary),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
@@ -405,27 +395,35 @@ class _AssessmentUploadSheetState extends State<_AssessmentUploadSheet> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                OutlinedButton.icon(
-                  onPressed: _pickAvailableFrom,
-                  icon: const Icon(Icons.schedule_rounded),
-                  label: Text(
-                    _availableFrom == null
-                        ? 'Opens immediately'
-                        : _timestampLabel('Opens', _availableFrom),
-                  ),
-                ),
-                if (_availableFrom != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _availableFrom = null;
-                        });
-                      },
-                      child: const Text('Clear open date'),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _pickAvailableFrom,
+                        icon: const Icon(Icons.schedule_rounded),
+                        label: Text(
+                          _availableFrom == null
+                              ? 'Opens immediately'
+                              : _formatSchedule('Opens', _availableFrom!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (_availableFrom != null) ...<Widget>[
+                      const SizedBox(width: AppSpacing.xs),
+                      IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _availableFrom = null;
+                          });
+                        },
+                        tooltip: 'Clear open date and time',
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 OutlinedButton.icon(
                   onPressed: _pickDueAt,
@@ -564,6 +562,36 @@ class _AssessmentUploadSheetState extends State<_AssessmentUploadSheet> {
     );
   }
 
+  String _formatSchedule(String prefix, DateTime value) {
+    final String hour = (value.hour % 12 == 0 ? 12 : value.hour % 12)
+        .toString();
+    final String minute = value.minute.toString().padLeft(2, '0');
+    final String period = value.hour >= 12 ? 'PM' : 'AM';
+    return '$prefix ${_monthName(value.month)} ${value.day}, ${value.year} '
+        '· $hour:$minute $period';
+  }
+
+  String _monthName(int month) {
+    const List<String> months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    if (month < 1 || month > 12) {
+      return '';
+    }
+    return months[month - 1];
+  }
+
   String _timestampLabel(String prefix, DateTime? value) {
     if (value == null) {
       return prefix;
@@ -596,9 +624,7 @@ class _ChoiceChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? palette.accent : palette.subtleFill,
           borderRadius: BorderRadius.circular(AppRadii.pill),
-          border: Border.all(
-            color: selected ? palette.accent : palette.border,
-          ),
+          border: Border.all(color: selected ? palette.accent : palette.border),
         ),
         child: Text(
           label,
