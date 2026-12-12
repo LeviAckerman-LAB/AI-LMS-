@@ -37,6 +37,7 @@ from app.exams.start_exam_attempt import router as start_exam_attempt_router
 from app.exams.save_exam_answers import router as save_exam_answers_router
 from app.exams.submit_exam_attempt import router as submit_exam_attempt_router
 from app.exams.submit_attempt_file import router as submit_attempt_file_router
+from app.exams.grade_attempt import router as grade_attempt_router
 from app.exams.download_attempt_submission import (
     router as download_attempt_submission_router,
 )
@@ -59,6 +60,7 @@ router.include_router(start_exam_attempt_router)
 router.include_router(save_exam_answers_router)
 router.include_router(submit_exam_attempt_router)
 router.include_router(submit_attempt_file_router)
+router.include_router(grade_attempt_router)
 router.include_router(download_attempt_submission_router)
 router.include_router(get_attempt_result_router)
 router.include_router(list_exam_results_router)

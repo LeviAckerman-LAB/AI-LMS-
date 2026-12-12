@@ -144,8 +144,13 @@ class AttemptResult(BaseModel):
     course_title: str
     status: str
     assessment_type: str = "exam"
-    score: int | None = None
-    total_points: int | None = None
+    score: float | None = None
+    max_score: float | None = None
+    total_points: float | None = None
+    percentage: float | None = None
+    teacher_feedback: str | None = None
+    graded_at: datetime | None = None
+    has_submission_file: bool = False
     started_at: datetime | None = None
     submitted_at: datetime | None = None
     submission_file_url: str | None = None
@@ -160,8 +165,12 @@ class TeacherExamResult(BaseModel):
     full_name: str
     email: str | None = None
     status: str
-    score: int | None = None
-    total_points: int | None = None
+    score: float | None = None
+    max_score: float | None = None
+    total_points: float | None = None
+    teacher_feedback: str | None = None
+    graded_at: datetime | None = None
+    has_submission_file: bool = False
     submitted_at: datetime | None = None
     submission_file_url: str | None = None
     submission_file_name: str | None = None
@@ -191,6 +200,19 @@ class MyExamResult(BaseModel):
     course_id: str
     course_title: str
     status: str
-    score: int | None = None
-    total_points: int | None = None
+    score: float | None = None
+    max_score: float | None = None
+    total_points: float | None = None
+    teacher_feedback: str | None = None
+    graded_at: datetime | None = None
+    has_submission_file: bool = False
     submitted_at: datetime | None = None
+    submission_file_url: str | None = None
+    submission_file_name: str | None = None
+
+
+class GradeAttemptRequest(BaseModel):
+
+    score: float
+    max_score: float
+    feedback: str | None = None

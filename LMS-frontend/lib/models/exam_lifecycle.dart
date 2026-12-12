@@ -1,4 +1,4 @@
-﻿import '../core/json_utils.dart';
+import '../core/json_utils.dart';
 import 'exam_question.dart';
 
 class ExamSummary {
@@ -449,7 +449,11 @@ class AttemptResult {
     required this.answers,
     this.assessmentType = 'exam',
     this.score,
+    this.maxScore,
     this.totalPoints,
+    this.teacherFeedback,
+    this.gradedAt,
+    this.hasSubmissionFile = false,
     this.startedAt,
     this.submittedAt,
     this.submissionFileUrl,
@@ -463,28 +467,83 @@ class AttemptResult {
   final String courseTitle;
   final String status;
   final String assessmentType;
-  final int? score;
-  final int? totalPoints;
+  final double? score;
+  final double? maxScore;
+  final double? totalPoints;
+  final String? teacherFeedback;
+  final String? gradedAt;
+  final bool hasSubmissionFile;
   final String? startedAt;
   final String? submittedAt;
   final String? submissionFileUrl;
   final String? submissionFileName;
   final List<AttemptReviewAnswer> answers;
 
+  double? get maximumScore {
+    if (maxScore != null) {
+      return maxScore;
+    }
+    return totalPoints;
+  }
+
   int get percentage {
-    if (totalPoints == null || totalPoints == 0 || score == null) {
+    final double? maximum = maximumScore;
+    if (score == null || maximum == null || maximum <= 0) {
       return 0;
     }
-    return ((score! / totalPoints!) * 100).round();
+    return ((score! / maximum) * 100).round();
+  }
+
+  bool get isPendingGrade {
+    return status.toLowerCase() == 'submitted' && score == null;
   }
 
   bool get isGraded {
     return status == 'graded' || status == 'submitted';
   }
 
-  bool get hasSubmissionFile {
-    return submissionFileUrl != null &&
-        submissionFileUrl!.trim().isNotEmpty;
+  String get scoreLabel {
+    if (isPendingGrade) {
+      return 'Pending grade';
+    }
+    final double? maximum = maximumScore;
+    if (score == null || maximum == null) {
+      return 'Not graded';
+    }
+    return '${formatScore(score)}/${formatScore(maximum)} ($percentage%)';
+  }
+
+  static String formatScore(double? value) {
+    if (value == null) {
+      return '0';
+    }
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toStringAsFixed(1);
+  }
+
+  static double? readNullableDouble(dynamic value) {
+    if (value is num) {
+      return value.toDouble();
+    }
+    if (value is String) {
+      return double.tryParse(value.trim());
+    }
+    return null;
+  }
+
+  static int? readNullableInt(dynamic value) {
+    if (value is int) {
+      return value;
+    }
+    if (value is num) {
+      return value.toInt();
+    }
+    if (value is String) {
+      return int.tryParse(value.trim());
+    }
+    return null;
   }
 
   factory AttemptResult.fromJson(Map<String, dynamic> json) {
@@ -511,8 +570,12 @@ class AttemptResult {
         json['assessment_type'],
         fallback: 'exam',
       ),
-      score: _readNullableInt(json['score']),
-      totalPoints: _readNullableInt(json['total_points']),
+      score: readNullableDouble(json['score']),
+      maxScore: readNullableDouble(json['max_score']),
+      totalPoints: readNullableDouble(json['total_points']),
+      teacherFeedback: JsonUtils.readNullableString(json['teacher_feedback']),
+      gradedAt: JsonUtils.readNullableString(json['graded_at']),
+      hasSubmissionFile: _readHasSubmissionFile(json),
       startedAt: JsonUtils.readNullableString(json['started_at']),
       submittedAt: JsonUtils.readNullableString(json['submitted_at']),
       submissionFileUrl: JsonUtils.readNullableString(
@@ -525,14 +588,14 @@ class AttemptResult {
     );
   }
 
-  static int? _readNullableInt(dynamic value) {
-    if (value is int) {
-      return value;
+  static bool _readHasSubmissionFile(Map<String, dynamic> json) {
+    final dynamic rawFlag = json['has_submission_file'];
+    if (rawFlag is bool) {
+      return rawFlag;
     }
-    if (value is num) {
-      return value.toInt();
-    }
-    return null;
+    final String fileName = JsonUtils.readString(json['submission_file_name']);
+    final String fileUrl = JsonUtils.readString(json['submission_file_url']);
+    return fileName.trim().isNotEmpty || fileUrl.trim().isNotEmpty;
   }
 }
 
@@ -545,7 +608,11 @@ class MyExamResult {
     required this.courseTitle,
     required this.status,
     this.score,
+    this.maxScore,
     this.totalPoints,
+    this.teacherFeedback,
+    this.gradedAt,
+    this.hasSubmissionFile = false,
     this.submittedAt,
   });
 
@@ -555,15 +622,46 @@ class MyExamResult {
   final String courseId;
   final String courseTitle;
   final String status;
-  final int? score;
+  final double? score;
+  final double? maxScore;
   final int? totalPoints;
+  final String? teacherFeedback;
+  final String? gradedAt;
+  final bool hasSubmissionFile;
   final String? submittedAt;
 
+  double? get maximumScore {
+    if (maxScore != null) {
+      return maxScore;
+    }
+    if (totalPoints != null) {
+      return totalPoints!.toDouble();
+    }
+    return null;
+  }
+
+  int get percentage {
+    final double? maximum = maximumScore;
+    if (score == null || maximum == null || maximum <= 0) {
+      return 0;
+    }
+    return ((score! / maximum) * 100).round();
+  }
+
+  bool get isPendingGrade {
+    return status.toLowerCase() == 'submitted' && score == null;
+  }
+
   String get scoreLabel {
-    if (score == null || totalPoints == null) {
+    if (isPendingGrade) {
+      return 'Pending grade';
+    }
+    final double? maximum = maximumScore;
+    if (score == null || maximum == null) {
       return status == 'in_progress' ? 'In progress' : 'Not scored';
     }
-    return '$score / $totalPoints';
+    return '${AttemptResult.formatScore(score)}/'
+        '${AttemptResult.formatScore(maximum)} ($percentage%)';
   }
 
   factory MyExamResult.fromJson(Map<String, dynamic> json) {
@@ -574,8 +672,12 @@ class MyExamResult {
       courseId: JsonUtils.readString(json['course_id']),
       courseTitle: JsonUtils.readString(json['course_title']),
       status: JsonUtils.readString(json['status']),
-      score: AttemptResult._readNullableInt(json['score']),
-      totalPoints: AttemptResult._readNullableInt(json['total_points']),
+      score: AttemptResult.readNullableDouble(json['score']),
+      maxScore: AttemptResult.readNullableDouble(json['max_score']),
+      totalPoints: AttemptResult.readNullableInt(json['total_points']),
+      teacherFeedback: JsonUtils.readNullableString(json['teacher_feedback']),
+      gradedAt: JsonUtils.readNullableString(json['graded_at']),
+      hasSubmissionFile: AttemptResult._readHasSubmissionFile(json),
       submittedAt: JsonUtils.readNullableString(json['submitted_at']),
     );
   }
@@ -589,7 +691,11 @@ class TeacherExamResult {
     required this.status,
     this.email,
     this.score,
+    this.maxScore,
     this.totalPoints,
+    this.teacherFeedback,
+    this.gradedAt,
+    this.hasSubmissionFile = false,
     this.submittedAt,
     this.submissionFileUrl,
     this.submissionFileName,
@@ -600,11 +706,37 @@ class TeacherExamResult {
   final String fullName;
   final String? email;
   final String status;
-  final int? score;
+  final double? score;
+  final double? maxScore;
   final int? totalPoints;
+  final String? teacherFeedback;
+  final String? gradedAt;
+  final bool hasSubmissionFile;
   final String? submittedAt;
   final String? submissionFileUrl;
   final String? submissionFileName;
+
+  double? get maximumScore {
+    if (maxScore != null) {
+      return maxScore;
+    }
+    if (totalPoints != null) {
+      return totalPoints!.toDouble();
+    }
+    return null;
+  }
+
+  int get percentage {
+    final double? maximum = maximumScore;
+    if (score == null || maximum == null || maximum <= 0) {
+      return 0;
+    }
+    return ((score! / maximum) * 100).round();
+  }
+
+  bool get isPendingGrade {
+    return status.toLowerCase() == 'submitted' && score == null;
+  }
 
   String get displayName {
     if (fullName.trim().isNotEmpty) {
@@ -616,16 +748,40 @@ class TeacherExamResult {
     return 'Student';
   }
 
-  String get scoreLabel {
-    if (score == null || totalPoints == null) {
-      return status;
+  String get statusLabel {
+    if (isPendingGrade) {
+      return 'Pending Grade';
     }
-    return '$score / $totalPoints';
+    final double? maximum = maximumScore;
+    if (status == 'graded' && score != null && maximum != null) {
+      return 'Graded · ${AttemptResult.formatScore(score)}/'
+          '${AttemptResult.formatScore(maximum)}';
+    }
+    if (status == 'auto_closed') {
+      return 'Closed';
+    }
+    if (status == 'in_progress') {
+      return 'In progress';
+    }
+    if (status == 'submitted') {
+      return 'Submitted';
+    }
+    if (status == 'graded') {
+      return 'Graded';
+    }
+    return status;
   }
 
-  bool get hasSubmissionFile {
-    return submissionFileUrl != null &&
-        submissionFileUrl!.trim().isNotEmpty;
+  String get scoreLabel {
+    if (isPendingGrade) {
+      return 'Pending grade';
+    }
+    final double? maximum = maximumScore;
+    if (score == null || maximum == null) {
+      return status;
+    }
+    return '${AttemptResult.formatScore(score)}/'
+        '${AttemptResult.formatScore(maximum)} ($percentage%)';
   }
 
   factory TeacherExamResult.fromJson(Map<String, dynamic> json) {
@@ -635,8 +791,12 @@ class TeacherExamResult {
       fullName: JsonUtils.readString(json['full_name']),
       email: JsonUtils.readNullableString(json['email']),
       status: JsonUtils.readString(json['status']),
-      score: AttemptResult._readNullableInt(json['score']),
-      totalPoints: AttemptResult._readNullableInt(json['total_points']),
+      score: AttemptResult.readNullableDouble(json['score']),
+      maxScore: AttemptResult.readNullableDouble(json['max_score']),
+      totalPoints: AttemptResult.readNullableInt(json['total_points']),
+      teacherFeedback: JsonUtils.readNullableString(json['teacher_feedback']),
+      gradedAt: JsonUtils.readNullableString(json['graded_at']),
+      hasSubmissionFile: AttemptResult._readHasSubmissionFile(json),
       submittedAt: JsonUtils.readNullableString(json['submitted_at']),
       submissionFileUrl: JsonUtils.readNullableString(
         json['submission_file_url'],

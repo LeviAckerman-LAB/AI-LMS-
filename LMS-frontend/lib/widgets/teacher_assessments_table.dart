@@ -21,6 +21,7 @@ class TeacherAssessmentsTable extends StatefulWidget {
   const TeacherAssessmentsTable({
     super.key,
     required this.entries,
+    required this.onViewResults,
     required this.onDownload,
     required this.onEditSchedule,
     required this.onTogglePublish,
@@ -28,6 +29,7 @@ class TeacherAssessmentsTable extends StatefulWidget {
   });
 
   final List<TeacherAssessmentEntry> entries;
+  final ValueChanged<TeacherAssessmentEntry> onViewResults;
   final ValueChanged<TeacherAssessmentEntry> onDownload;
   final ValueChanged<TeacherAssessmentEntry> onEditSchedule;
   final ValueChanged<TeacherAssessmentEntry> onTogglePublish;
@@ -276,6 +278,15 @@ class _TeacherAssessmentsTableState extends State<TeacherAssessmentsTable> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
+              IconButton(
+                tooltip: 'Results / submissions',
+                onPressed: () => widget.onViewResults(entry),
+                icon: Icon(
+                  Icons.fact_check_outlined,
+                  size: 18,
+                  color: palette.textPrimary,
+                ),
+              ),
               IconButton(
                 tooltip: 'Download attachment',
                 onPressed: assessment.hasAttachment

@@ -60,6 +60,18 @@ def build_attempt_result(
         except APIError as error:
             logger.warning("Load attempt review failed: %s", error.message)
 
+    score = attempt.get("score")
+    total_points = attempt.get("total_points")
+    max_score = attempt.get("max_score")
+    if max_score is None:
+        max_score = total_points
+
+    percentage = None
+    if score is not None and max_score is not None and max_score > 0:
+        percentage = round((float(score) / float(max_score)) * 100, 2)
+
+    submission_file_url = attempt.get("submission_file_url")
+
     return {
         "attempt_id": attempt["id"],
         "exam_id": attempt["exam_id"],
@@ -68,11 +80,16 @@ def build_attempt_result(
         "course_title": course.get("title", "Course"),
         "status": attempt["status"],
         "assessment_type": exam.get("assessment_type", "exam"),
-        "score": attempt.get("score"),
-        "total_points": attempt.get("total_points"),
+        "score": score,
+        "max_score": max_score,
+        "total_points": total_points,
+        "percentage": percentage,
+        "teacher_feedback": attempt.get("teacher_feedback"),
+        "graded_at": attempt.get("graded_at"),
+        "has_submission_file": bool(submission_file_url),
         "started_at": attempt.get("started_at"),
         "submitted_at": attempt.get("submitted_at"),
-        "submission_file_url": attempt.get("submission_file_url"),
+        "submission_file_url": submission_file_url,
         "submission_file_name": attempt.get("submission_file_name"),
         "answers": answers,
     }

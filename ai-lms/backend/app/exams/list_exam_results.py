@@ -94,6 +94,11 @@ def list_exam_results(
     results = []
     for attempt in attempts:
         student = profiles_by_id.get(attempt["student_id"], {})
+        total_points = attempt.get("total_points")
+        max_score = attempt.get("max_score")
+        if max_score is None:
+            max_score = total_points
+        submission_file_url = attempt.get("submission_file_url")
         results.append({
             "attempt_id": attempt["id"],
             "student_id": attempt["student_id"],
@@ -101,9 +106,13 @@ def list_exam_results(
             "email": student.get("email"),
             "status": attempt["status"],
             "score": attempt.get("score"),
-            "total_points": attempt.get("total_points"),
+            "max_score": max_score,
+            "total_points": total_points,
+            "teacher_feedback": attempt.get("teacher_feedback"),
+            "graded_at": attempt.get("graded_at"),
+            "has_submission_file": bool(submission_file_url),
             "submitted_at": attempt.get("submitted_at"),
-            "submission_file_url": attempt.get("submission_file_url"),
+            "submission_file_url": submission_file_url,
             "submission_file_name": attempt.get("submission_file_name"),
         })
 

@@ -167,7 +167,11 @@ class _StudentAssessmentsTableState extends State<StudentAssessmentsTable> {
 
     String actionLabel = 'Start';
     if (hasFinalResult) {
-      actionLabel = 'View result';
+      if (result.isPendingGrade) {
+        actionLabel = 'View submission';
+      } else {
+        actionLabel = 'View result';
+      }
     } else if (isInProgress && assessment.isHardClosed) {
       actionLabel = 'Closed';
     } else if (isInProgress) {
@@ -184,8 +188,12 @@ class _StudentAssessmentsTableState extends State<StudentAssessmentsTable> {
     } else if (isInProgress) {
       statusLabel = 'In progress';
     } else if (hasFinalResult) {
-      if (result.status == 'auto_closed') {
+      if (result.isPendingGrade) {
+        statusLabel = 'Pending Grade';
+      } else if (result.status == 'auto_closed') {
         statusLabel = 'Closed';
+      } else if (result.status == 'graded' || result.score != null) {
+        statusLabel = 'Graded (${result.percentage}%)';
       } else {
         statusLabel = 'Submitted';
       }

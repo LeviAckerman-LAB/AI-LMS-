@@ -35,6 +35,7 @@ import '../widgets/inline_banner.dart';
 import '../widgets/liquid_glass_container.dart';
 import '../widgets/status_views.dart';
 import '../widgets/teacher_assessments_table.dart';
+import '../widgets/teacher_submissions_sheet.dart';
 import 'login_screen.dart';
 import 'teacher_course_screen.dart';
 
@@ -558,6 +559,14 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         type: AppSnackBarType.error,
       );
     }
+  }
+
+  Future<void> _openAssessmentResults(TeacherAssessmentEntry entry) async {
+    await showTeacherSubmissionsSheet(context, exam: entry.assessment);
+    if (!mounted) {
+      return;
+    }
+    await _loadAssessments();
   }
 
   Future<void> _downloadAssessment(TeacherAssessmentEntry entry) async {
@@ -1310,6 +1319,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       else if (!_isLoading)
         TeacherAssessmentsTable(
           entries: _assessmentEntries,
+          onViewResults: _openAssessmentResults,
           onDownload: _downloadAssessment,
           onEditSchedule: _editAssessmentSchedule,
           onTogglePublish: _toggleAssessmentPublish,

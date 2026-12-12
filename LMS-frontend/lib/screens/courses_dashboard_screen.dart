@@ -562,10 +562,11 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
     int scored = 0;
     int total = 0;
     for (final MyExamResult result in _results) {
-      if (result.score != null && result.totalPoints != null) {
-        if (result.totalPoints! > 0) {
+      final double? maximum = result.maximumScore;
+      if (result.score != null && maximum != null) {
+        if (maximum > 0) {
           scored = scored + 1;
-          total = total + ((result.score! / result.totalPoints!) * 100).round();
+          total = total + ((result.score! / maximum) * 100).round();
         }
       }
     }

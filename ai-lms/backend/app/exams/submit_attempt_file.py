@@ -3,7 +3,7 @@
 # FOLDER: app/exams
 #
 # PURPOSE:
-# Accepts a student response file and submits the assessment attempt.
+# Accepts a student response file and marks the assessment attempt submitted.
 #
 # INPUT:
 # Attempt UUID, uploaded file, user, and student profile.
@@ -12,14 +12,15 @@
 # Step 1: Verify the attempt belongs to the student and is open.
 # Step 2: Validate and upload the response file.
 # Step 3: Attach the file path to the attempt.
-# Step 4: Call the SECURITY DEFINER scoring function.
-# Step 5: Return the graded attempt.
+# Step 4: Mark the attempt submitted so the teacher can grade it later.
+# Step 5: Return the submitted attempt.
 #
 # OUTPUT:
 # AttemptResult or an HTTP error.
 # ============================================
 
 import logging
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -161,33 +162,21 @@ def submit_attempt_file(
             ),
         )
 
-    # Step 4: Call the SECURITY DEFINER scoring function.
+    # Step 4: Mark the attempt submitted. File submissions stay ungraded
+    # until the teacher reviews them, so score and max_score remain null.
     try:
-        score_response = user_client.rpc(
-            "submit_exam_attempt",
-            {"p_attempt_id": attempt_id_string},
-        ).execute()
+        user_client.table("exam_attempts").update(
+            {
+                "status": "submitted",
+                "submitted_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ).eq("id", attempt_id_string).execute()
 
     except APIError as error:
-        logger.warning("Score attempt with file failed: %s", error.message)
-        if "attempt_already_submitted" in (error.message or ""):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This assessment has already been submitted",
-            )
+        logger.warning("Mark file attempt submitted failed: %s", error.message)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Could not submit the assessment. "
-                "Make sure migration 005 has been applied."
-            ),
-        )
-
-    score_rows = score_response.data or []
-    if len(score_rows) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="The assessment was not scored",
+            detail="Could not submit the assessment for grading",
         )
 
     refreshed_response = (
@@ -201,10 +190,10 @@ def submit_attempt_file(
     if len(refreshed_rows) == 0:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="The scored attempt could not be loaded",
+            detail="The submitted attempt could not be loaded",
         )
 
-    # Step 5: Return the graded attempt.
+    # Step 5: Return the submitted attempt.
     return build_attempt_result(
         user_client,
         refreshed_rows[0],

@@ -27,7 +27,7 @@ import '../theme/app_theme.dart';
 import '../widgets/file_type_badge.dart';
 import '../widgets/inline_banner.dart';
 import '../widgets/liquid_glass_container.dart';
-import 'attempt_result_screen.dart';
+import '../widgets/teacher_submissions_sheet.dart';
 
 class TeacherCourseScreen extends StatefulWidget {
   const TeacherCourseScreen({super.key, required this.course});
@@ -575,146 +575,11 @@ class _TeacherCourseScreenState extends State<TeacherCourseScreen> {
   }
 
   Future<void> _showResults(ExamSummary exam) async {
-    setState(() {
-      _isBusy = true;
-      _errorMessage = null;
-    });
-    try {
-      final List<TeacherExamResult> results = await ApiService.instance
-          .getExamResults(exam.id);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _isBusy = false;
-      });
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (BuildContext context) {
-          final MonochromePalette palette = AppTheme.paletteOf(context);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: LiquidGlassContainer(
-                borderRadius: AppRadii.dialog,
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.72,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 14),
-                          decoration: BoxDecoration(
-                            color: palette.border,
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        exam.title,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${results.length} attempts',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 14),
-                      if (results.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Text(
-                            'No student has attempted this assessment yet.',
-                            style: TextStyle(color: palette.textMuted),
-                          ),
-                        )
-                      else
-                        Flexible(
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: results.length,
-                            separatorBuilder:
-                                (BuildContext context, int index) =>
-                                    const Divider(),
-                            itemBuilder: (BuildContext context, int index) {
-                              final TeacherExamResult result = results[index];
-                              return ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                onTap: () {
-                                  Navigator.of(context).pop();
-                                  _openAttemptResult(result.attemptId);
-                                },
-                                leading: CircleAvatar(
-                                  backgroundColor: palette.subtleFill,
-                                  child: Text(
-                                    result.displayName.isEmpty
-                                        ? 'S'
-                                        : result.displayName
-                                              .substring(0, 1)
-                                              .toUpperCase(),
-                                    style: TextStyle(
-                                      color: palette.textPrimary,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                                title: Text(result.displayName),
-                                subtitle: Text(result.status),
-                                trailing: Text(
-                                  result.scoreLabel,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: palette.textPrimary,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    } on ApiException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _isBusy = false;
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _isBusy = false;
-        _errorMessage = 'Could not load assessment results.';
-      });
+    await showTeacherSubmissionsSheet(context, exam: exam);
+    if (!mounted) {
+      return;
     }
-  }
-
-  Future<void> _openAttemptResult(String attemptId) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (BuildContext context) {
-          return AttemptResultScreen(attemptId: attemptId);
-        },
-      ),
-    );
+    await _loadExams();
   }
 
   Future<void> _openLecture(Lecture lecture) async {

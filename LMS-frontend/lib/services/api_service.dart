@@ -1059,6 +1059,34 @@ class ApiService {
     );
   }
 
+  Future<AttemptResult> gradeAttempt({
+    required String attemptId,
+    required double score,
+    required double maxScore,
+    String? feedback,
+  }) async {
+    final Map<String, dynamic> body = <String, dynamic>{
+      'score': score,
+      'max_score': maxScore,
+    };
+    if (feedback != null && feedback.trim().isNotEmpty) {
+      body['feedback'] = feedback.trim();
+    }
+
+    final http.Response response = await _send(
+      '/attempts/$attemptId/grade',
+      method: 'PUT',
+      requiresAuth: true,
+      body: body,
+    );
+    if (response.statusCode != 200) {
+      throw _errorFromResponse(response);
+    }
+    return AttemptResult.fromJson(
+      JsonUtils.readMap(_decodeJson(response)),
+    );
+  }
+
   Future<List<MyExamResult>> getMyResults() async {
     final http.Response response = await _send(
       '/my-results',
