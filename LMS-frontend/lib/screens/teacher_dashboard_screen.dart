@@ -37,6 +37,7 @@ import '../widgets/status_views.dart';
 import '../widgets/teacher_assessments_table.dart';
 import '../widgets/teacher_submissions_sheet.dart';
 import 'login_screen.dart';
+import 'messages_screen.dart';
 import 'teacher_course_screen.dart';
 
 class TeacherDashboardScreen extends StatefulWidget {
@@ -80,6 +81,11 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       label: 'Settings',
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings_rounded,
+    ),
+    GlassNavItem(
+      label: 'Messages',
+      icon: Icons.chat_bubble_outline_rounded,
+      selectedIcon: Icons.chat_bubble_rounded,
     ),
   ];
 
@@ -899,6 +905,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     if (_selectedIndex == 2) {
       return 'Settings';
     }
+    if (_selectedIndex == 3) {
+      return 'Messages';
+    }
     return 'Faculty Courses';
   }
 
@@ -908,6 +917,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     }
     if (_selectedIndex == 2) {
       return 'Teacher Dashboard / Settings';
+    }
+    if (_selectedIndex == 3) {
+      return 'Teacher Dashboard / Messages';
     }
     return 'Teacher Dashboard / Courses';
   }
@@ -937,6 +949,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     }
     if (_selectedIndex == 2) {
       return _buildSettingsPage();
+    }
+    if (_selectedIndex == 3) {
+      return MessagesScreen(user: widget.user);
     }
     return _buildCoursesPage();
   }

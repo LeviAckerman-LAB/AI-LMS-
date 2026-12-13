@@ -33,6 +33,7 @@ import '../widgets/status_views.dart';
 import '../widgets/student_assessments_table.dart';
 import 'attempt_result_screen.dart';
 import 'login_screen.dart';
+import 'messages_screen.dart';
 import 'student_course_screen.dart';
 import 'take_exam_screen.dart';
 
@@ -98,6 +99,11 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       label: 'Settings',
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings_rounded,
+    ),
+    GlassNavItem(
+      label: 'Messages',
+      icon: Icons.chat_bubble_outline_rounded,
+      selectedIcon: Icons.chat_bubble_rounded,
     ),
   ];
 
@@ -592,6 +598,9 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
     if (_selectedIndex == 5) {
       return 'Settings';
     }
+    if (_selectedIndex == 6) {
+      return 'Messages';
+    }
     return 'Dashboard';
   }
 
@@ -629,6 +638,9 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
     }
     if (_selectedIndex == 5) {
       return _buildSettingsPage();
+    }
+    if (_selectedIndex == 6) {
+      return MessagesScreen(user: widget.user);
     }
     return _buildDashboardPage();
   }

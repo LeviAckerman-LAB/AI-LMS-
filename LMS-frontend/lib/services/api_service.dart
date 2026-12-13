@@ -13,13 +13,16 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/api_config.dart';
 import '../core/file_type_utils.dart';
 import '../core/json_utils.dart';
+import '../core/supabase_config.dart';
 import '../models/course.dart';
 import '../models/enrollment.dart';
 import '../models/exam_lifecycle.dart';
@@ -59,16 +62,20 @@ class ApiService {
 
   Future<UserProfile?> restoreSession() async {
     String? token;
+    String? refreshToken;
     try {
       token = await _storage.read(key: _accessTokenKey);
+      refreshToken = await _storage.read(key: _refreshTokenKey);
     } catch (error) {
       token = null;
+      refreshToken = null;
     }
     if (token == null || token.trim().isEmpty) {
       _accessToken = null;
       return null;
     }
     _accessToken = token;
+    await _syncSupabaseSession(token, refreshToken ?? '');
     try {
       final UserProfile profile = await fetchMe();
       return profile;
@@ -110,6 +117,7 @@ class ApiService {
     final String refreshToken = JsonUtils.readString(data['refresh_token']);
     _accessToken = accessToken;
     await _persistTokens(accessToken, refreshToken);
+    await _syncSupabaseSession(accessToken, refreshToken);
 
     UserProfile loginUser = UserProfile.fromJson(
       JsonUtils.readMap(data['user']),
@@ -277,6 +285,7 @@ class ApiService {
     } catch (error) {
       return;
     }
+    await _clearSupabaseSession();
   }
 
   Future<List<Course>> getCourses() async {
@@ -1249,6 +1258,38 @@ class ApiService {
       await _storage.write(key: _userKey, value: profile.encode());
     } catch (error) {
       return;
+    }
+  }
+
+  Future<void> _syncSupabaseSession(
+    String accessToken,
+    String refreshToken,
+  ) async {
+    if (!SupabaseConfig.isReady) {
+      return;
+    }
+    final String trimmedRefresh = refreshToken.trim();
+    if (trimmedRefresh.isEmpty || accessToken.trim().isEmpty) {
+      return;
+    }
+    try {
+      await Supabase.instance.client.auth.setSession(
+        trimmedRefresh,
+        accessToken: accessToken,
+      );
+    } catch (error) {
+      debugPrint('Supabase session sync skipped: $error');
+    }
+  }
+
+  Future<void> _clearSupabaseSession() async {
+    if (!SupabaseConfig.isReady) {
+      return;
+    }
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (error) {
+      debugPrint('Supabase sign-out skipped: $error');
     }
   }
 

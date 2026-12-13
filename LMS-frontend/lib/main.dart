@@ -11,7 +11,9 @@
  */
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/supabase_config.dart';
 import 'screens/reset_password_screen.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
@@ -42,8 +44,29 @@ String? _readRecoveryAccessToken() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.instance.load();
+  await _initializeSupabase();
   final String? recoveryAccessToken = _readRecoveryAccessToken();
   runApp(AiLmsApp(recoveryAccessToken: recoveryAccessToken));
+}
+
+Future<void> _initializeSupabase() async {
+  if (!SupabaseConfig.isConfigured) {
+    debugPrint(
+      'Supabase credentials are not configured. Realtime messaging is idle.',
+    );
+    return;
+  }
+  try {
+    await Supabase.initialize(
+      url: SupabaseConfig.url,
+      // ignore: deprecated_member_use
+      anonKey: SupabaseConfig.anonKey,
+    );
+    SupabaseConfig.markReady();
+  } catch (error) {
+    SupabaseConfig.markNotReady();
+    debugPrint('Supabase initialization failed: $error');
+  }
 }
 
 class AiLmsApp extends StatelessWidget {
