@@ -766,7 +766,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Upload one file up to 10 MB. Accepted formats include '
+                'Upload one file up to 50 MB. Accepted formats include '
                 'documents, slides, sheets, text, code, archives, packet '
                 'tracers, and images.',
                 style: Theme.of(context).textTheme.bodySmall,
