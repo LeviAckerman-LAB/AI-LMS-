@@ -22,6 +22,8 @@ import '../models/exam_lifecycle.dart';
 import '../models/user_profile.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
+import '../services/assessment_notification_watcher.dart';
+import '../services/chat_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/course_card_skeleton.dart';
@@ -110,13 +112,57 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    ChatService.instance.totalUnreadCount.addListener(_onUnreadCountChanged);
+    unawaited(
+      ChatService.instance.startGlobalMessageListener(
+        widget.user.id,
+        getActiveContactId: () => ChatService.instance.activeContactId,
+        onOpenMessages: _openMessages,
+      ),
+    );
+    unawaited(
+      AssessmentNotificationWatcher.instance.start(
+        user: widget.user,
+        onOpenAssessments: _openAssessments,
+      ),
+    );
     _loadData();
   }
 
   @override
   void dispose() {
+    ChatService.instance.totalUnreadCount.removeListener(
+      _onUnreadCountChanged,
+    );
+    unawaited(ChatService.instance.stopGlobalMessageListener());
+    unawaited(AssessmentNotificationWatcher.instance.stop());
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onUnreadCountChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _openMessages() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _selectedIndex = 6;
+    });
+  }
+
+  void _openAssessments() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _selectedIndex = 2;
+    });
+    unawaited(_loadAssessmentEntries(_courses));
   }
 
   Future<void> _loadData() async {
@@ -139,6 +185,14 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
       });
       unawaited(_loadUpcomingExams(courses));
       unawaited(_loadAssessmentEntries(courses));
+      unawaited(
+        AssessmentNotificationWatcher.instance.refresh(
+          courses: <String, String>{
+            for (final Course course in courses)
+              if (course.isEnrolled) course.id: course.title,
+          },
+        ),
+      );
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -284,6 +338,8 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
   }
 
   Future<void> _handleSessionExpired() async {
+    unawaited(ChatService.instance.stopGlobalMessageListener());
+    unawaited(AssessmentNotificationWatcher.instance.stop());
     await ApiService.instance.clearSession();
     if (!mounted) {
       return;
@@ -524,6 +580,8 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
     if (shouldLogout != true) {
       return;
     }
+    unawaited(ChatService.instance.stopGlobalMessageListener());
+    unawaited(AssessmentNotificationWatcher.instance.stop());
     await ApiService.instance.logout();
     if (!mounted) {
       return;
@@ -619,6 +677,9 @@ class _CoursesDashboardScreenState extends State<CoursesDashboardScreen> {
         });
       },
       onLogout: _confirmLogout,
+      navBadges: <int, int>{
+        6: ChatService.instance.totalUnreadCount.value,
+      },
       body: _buildBody(),
     );
   }

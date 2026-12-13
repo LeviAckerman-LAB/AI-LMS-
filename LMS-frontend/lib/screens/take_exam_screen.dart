@@ -58,8 +58,8 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
     });
 
     try {
-      final ExamAttemptStart attempt =
-          await ApiService.instance.startExamAttempt(widget.exam.id);
+      final ExamAttemptStart attempt = await ApiService.instance
+          .startExamAttempt(widget.exam.id);
       for (final SavedExamAnswer saved in attempt.savedAnswers) {
         if (saved.selectedOption.trim().isNotEmpty) {
           _answers[saved.questionId] = saved.selectedOption;
@@ -253,13 +253,11 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
 
     try {
       if (_answers.isNotEmpty) {
-        await ApiService.instance.saveExamAnswers(
-          attempt.attemptId,
-          _answers,
-        );
+        await ApiService.instance.saveExamAnswers(attempt.attemptId, _answers);
       }
-      final AttemptResult result =
-          await ApiService.instance.submitExamAttempt(attempt.attemptId);
+      final AttemptResult result = await ApiService.instance.submitExamAttempt(
+        attempt.attemptId,
+      );
       if (!mounted) {
         return;
       }
@@ -284,7 +282,8 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
       }
       setState(() {
         _isSubmitting = false;
-        _errorMessage = 'We could not submit your assessment. Please try again.';
+        _errorMessage =
+            'We could not submit your assessment. Please try again.';
       });
     }
   }
@@ -314,7 +313,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
       if (bytes.length > 10 * 1024 * 1024) {
         setState(() {
           _isPickingFile = false;
-          _errorMessage = 'Submission files must be 10 MB or smaller.';
+          _errorMessage = 'Submission files must be 50 MB or smaller.';
         });
         return;
       }
@@ -336,10 +335,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
       final String url = await ApiService.instance.getAssessmentAttachmentUrl(
         widget.exam.id,
       );
-      await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.platformDefault,
-      );
+      await launchUrl(Uri.parse(url), mode: LaunchMode.platformDefault);
     } on ApiException catch (error) {
       if (mounted) {
         setState(() {
@@ -449,9 +445,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
     final MonochromePalette palette = AppTheme.paletteOf(context);
     return Scaffold(
       backgroundColor: palette.canvas,
-      appBar: AppBar(
-        title: Text(widget.exam.title),
-      ),
+      appBar: AppBar(title: Text(widget.exam.title)),
       body: _buildBody(),
       bottomNavigationBar: _attempt == null
           ? null
@@ -462,8 +456,8 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
                   label: _timeExpired
                       ? 'Assessment closed'
                       : (_attempt!.isManualUpload
-                          ? 'Submit file'
-                          : 'Submit assessment'),
+                            ? 'Submit file'
+                            : 'Submit assessment'),
                   icon: _timeExpired
                       ? Icons.lock_outline_rounded
                       : Icons.send_rounded,
@@ -471,8 +465,8 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
                   onPressed: _isSubmitting || _timeExpired
                       ? null
                       : (_attempt!.isManualUpload
-                          ? () => _submitFile()
-                          : () => _submit()),
+                            ? () => _submitFile()
+                            : () => _submit()),
                 ),
               ),
             ),
@@ -542,10 +536,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
           ),
           child: Row(
             children: <Widget>[
-              Icon(
-                Icons.info_outline_rounded,
-                color: palette.textPrimary,
-              ),
+              Icon(Icons.info_outline_rounded, color: palette.textPrimary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -578,9 +569,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        _timeExpired
-                            ? 'Time up'
-                            : _formatRemaining(_remaining),
+                        _timeExpired ? 'Time up' : _formatRemaining(_remaining),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -619,7 +608,11 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
           ),
         ],
         const SizedBox(height: 16),
-        for (int index = 0; index < attempt.questions.length; index++) ...<Widget>[
+        for (
+          int index = 0;
+          index < attempt.questions.length;
+          index++
+        ) ...<Widget>[
           IgnorePointer(
             ignoring: _timeExpired,
             child: _QuestionCard(
@@ -637,10 +630,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
     );
   }
 
-  Widget _buildManualBody(
-    MonochromePalette palette,
-    ExamAttemptStart attempt,
-  ) {
+  Widget _buildManualBody(MonochromePalette palette, ExamAttemptStart attempt) {
     final String attachmentName = attempt.attachmentName ?? 'Assessment file';
     final String instructions = attempt.instructions ?? '';
 
@@ -806,10 +796,7 @@ class _TakeExamScreenState extends State<TakeExamScreen> {
               else
                 Row(
                   children: <Widget>[
-                    FileTypeBadge(
-                      fileType: null,
-                      fileName: _pickedFileName,
-                    ),
+                    FileTypeBadge(fileType: null, fileName: _pickedFileName),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -960,7 +947,9 @@ class _OptionTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: isSelected ? palette.onAccent : palette.textSecondary,
+                    color: isSelected
+                        ? palette.onAccent
+                        : palette.textSecondary,
                   ),
                 ),
               ),
@@ -971,8 +960,7 @@ class _OptionTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.4,
-                    fontWeight:
-                        isSelected ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                     color: palette.textPrimary,
                   ),
                 ),

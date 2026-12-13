@@ -10,12 +10,15 @@
  * OUTPUT: Renders `AiLmsApp` at the correct entry screen.
  */
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/supabase_config.dart';
 import 'screens/reset_password_screen.dart';
 import 'screens/splash_screen.dart';
+import 'services/app_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 
@@ -47,6 +50,15 @@ Future<void> main() async {
   await _initializeSupabase();
   final String? recoveryAccessToken = _readRecoveryAccessToken();
   runApp(AiLmsApp(recoveryAccessToken: recoveryAccessToken));
+  unawaited(_initializeAppNotifications());
+}
+
+Future<void> _initializeAppNotifications() async {
+  try {
+    await AppNotificationService.instance.initialize();
+  } catch (error) {
+    debugPrint('App notification service initialization failed: $error');
+  }
 }
 
 Future<void> _initializeSupabase() async {
@@ -82,6 +94,7 @@ class AiLmsApp extends StatelessWidget {
         return MaterialApp(
           title: 'AI-LMS EduAI',
           debugShowCheckedModeBanner: false,
+          navigatorKey: AppNotificationService.instance.navigatorKey,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: ThemeController.instance.themeMode,

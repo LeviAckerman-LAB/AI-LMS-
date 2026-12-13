@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/chat_models.dart';
 import '../models/user_profile.dart';
+import '../services/app_notification_service.dart';
 import '../services/chat_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_snackbar.dart';
@@ -67,6 +68,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   void dispose() {
+    _chat.activeContactId = null;
     _chat.onlineUserIds.removeListener(_onPresenceChanged);
     _refreshTimer?.cancel();
     _messageSubscription?.cancel();
@@ -187,6 +189,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   void _selectContact(ChatContact contact) {
+    _chat.activeContactId = contact.id;
     setState(() {
       _selectedContactId = contact.id;
       _messages = <ChatMessage>[];
@@ -196,6 +199,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   void _closeConversation() {
+    _chat.activeContactId = null;
     _messageSubscription?.cancel();
     _messageSubscription = null;
     setState(() {
@@ -392,6 +396,31 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Spacer(),
+                  if (_selectedContactId == null)
+                    ValueListenableBuilder<bool>(
+                    valueListenable: AppNotificationService.instance.isMuted,
+                    builder: (
+                      BuildContext context,
+                      bool muted,
+                      Widget? child,
+                    ) {
+                      return IconButton(
+                        onPressed: () {
+                          unawaited(
+                            AppNotificationService.instance.toggleMuted(),
+                          );
+                        },
+                        tooltip: muted ? 'Unmute alerts' : 'Mute alerts',
+                        icon: Icon(
+                          muted
+                              ? Icons.notifications_off_rounded
+                              : Icons.notifications_active_rounded,
+                          size: 20,
+                          color: palette.textPrimary,
+                        ),
+                      );
+                    },
+                  ),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 9,
@@ -465,8 +494,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: BoxDecoration(
-                    color: palette.textPrimary,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF22C55E),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -678,6 +707,29 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppNotificationService.instance.isMuted,
+                    builder: (
+                      BuildContext context,
+                      bool muted,
+                      Widget? child,
+                    ) {
+                      return IconButton(
+                        onPressed: () {
+                          unawaited(
+                            AppNotificationService.instance.toggleMuted(),
+                          );
+                        },
+                        tooltip: muted ? 'Unmute alerts' : 'Mute alerts',
+                        icon: Icon(
+                          muted
+                              ? Icons.notifications_off_rounded
+                              : Icons.notifications_active_rounded,
+                          color: palette.textPrimary,
+                        ),
+                      );
+                    },
+                  ),
                   IconButton(
                     onPressed: () {
                       _startVideoCall(contact);
@@ -855,7 +907,7 @@ class _ContactAvatar extends StatelessWidget {
                 width: dotSize,
                 height: dotSize,
                 decoration: BoxDecoration(
-                  color: palette.accent,
+                  color: const Color(0xFF22C55E),
                   shape: BoxShape.circle,
                   border: Border.all(color: palette.canvas, width: 2),
                 ),

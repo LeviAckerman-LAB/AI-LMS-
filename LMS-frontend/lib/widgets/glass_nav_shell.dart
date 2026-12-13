@@ -47,6 +47,7 @@ class GlassNavShell extends StatefulWidget {
     this.breadcrumb,
     this.roleBadge,
     this.headerActions = const <Widget>[],
+    this.navBadges = const <int, int>{},
   });
 
   final UserProfile user;
@@ -59,6 +60,7 @@ class GlassNavShell extends StatefulWidget {
   final String? breadcrumb;
   final String? roleBadge;
   final List<Widget> headerActions;
+  final Map<int, int> navBadges;
 
   @override
   State<GlassNavShell> createState() => _GlassNavShellState();
@@ -233,6 +235,7 @@ class _GlassNavShellState extends State<GlassNavShell> {
             child: _SidebarNavTile(
               item: widget.navItems[index],
               isSelected: index == widget.selectedIndex,
+              badgeCount: widget.navBadges[index] ?? 0,
               onTap: () {
                 widget.onSelectIndex(index);
                 if (closeDrawerOnSelect) {
@@ -337,11 +340,13 @@ class _SidebarNavTile extends StatelessWidget {
   const _SidebarNavTile({
     required this.item,
     required this.isSelected,
+    required this.badgeCount,
     required this.onTap,
   });
 
   final GlassNavItem item;
   final bool isSelected;
+  final int badgeCount;
   final VoidCallback onTap;
 
   @override
@@ -381,6 +386,27 @@ class _SidebarNavTile extends StatelessWidget {
                 ),
               ),
             ),
+            if (badgeCount > 0) ...<Widget>[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected ? palette.onAccent : palette.accent,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Text(
+                  badgeCount > 99 ? '99+' : '$badgeCount',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: isSelected ? palette.accent : palette.onAccent,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(width: 8),
           ],
         ),

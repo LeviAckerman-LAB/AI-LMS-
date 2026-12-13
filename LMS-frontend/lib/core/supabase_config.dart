@@ -1,38 +1,20 @@
-/*
- * FILE: supabase_config.dart
- * PURPOSE: Centralizes Supabase project credentials used by the Flutter
- *          frontend for realtime messaging, presence, and video-call records.
- * INPUT: Optional compile-time `--dart-define=SUPABASE_URL` and
- *        `--dart-define=SUPABASE_ANON_KEY` values.
- * PROCESS: Falls back to clearly marked placeholder constants so every
- *          credential lives in one place. `isConfigured` detects whether real
- *          credentials have been supplied, and `isReady` tracks whether
- *          `Supabase.initialize` completed successfully.
- * OUTPUT: Exposes `SupabaseConfig.SUPABASE_URL`, `SUPABASE_ANON_KEY`, `url`,
- *         `anonKey`, `isConfigured`, and `isReady`.
- */
-
 class SupabaseConfig {
   SupabaseConfig._();
 
-  // Paste your Supabase project values here, or pass them at build time:
-  //   flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
-  //               --dart-define=SUPABASE_ANON_KEY=eyJ...
-  static const String _placeholderUrl =
-      'https://syudimmlqrnvtpkztfyz.supabase.co';
-  static const String _placeholderAnonKey =
+  static const String _defaultUrl = 'https://syudimmlqrnvtpkztfyz.supabase.co';
+  static const String _defaultAnonKey =
       'sb_publishable_JmhCI9FA2AcMVpK0nqTxiQ_boDlmYTz';
 
   // ignore: constant_identifier_names
   static const String SUPABASE_URL = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: _placeholderUrl,
+    defaultValue: _defaultUrl,
   );
 
   // ignore: constant_identifier_names
   static const String SUPABASE_ANON_KEY = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: _placeholderAnonKey,
+    defaultValue: _defaultAnonKey,
   );
 
   static String get url {
@@ -44,28 +26,22 @@ class SupabaseConfig {
   }
 
   static bool get isConfigured {
-    final String resolvedUrl = url;
-    final String resolvedKey = anonKey;
-    if (resolvedUrl.isEmpty || resolvedKey.isEmpty) {
+    if (url.isEmpty || anonKey.isEmpty) {
       return false;
     }
-    if (resolvedUrl == _placeholderUrl || resolvedKey == _placeholderAnonKey) {
+    if (url.contains('YOUR_PROJECT') || anonKey.contains('YOUR_ANON_KEY')) {
       return false;
     }
-    return resolvedUrl.startsWith('http');
+    return url.startsWith('https://');
   }
 
-  static bool _ready = false;
-
-  static bool get isReady {
-    return _ready;
-  }
+  static bool isReady = false;
 
   static void markReady() {
-    _ready = true;
+    isReady = true;
   }
 
   static void markNotReady() {
-    _ready = false;
+    isReady = false;
   }
 }

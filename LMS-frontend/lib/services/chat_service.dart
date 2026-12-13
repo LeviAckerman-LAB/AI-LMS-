@@ -20,6 +20,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/supabase_config.dart';
 import '../models/chat_models.dart';
 import '../models/user_profile.dart';
+import 'app_notification_service.dart';
 
 class ChatService {
   ChatService._();
@@ -32,11 +33,21 @@ class ChatService {
   final ValueNotifier<Set<String>> onlineUserIds =
       ValueNotifier<Set<String>>(<String>{});
 
+  final ValueNotifier<int> totalUnreadCount = ValueNotifier<int>(0);
+
+  String? activeContactId;
+
   final Set<String> _readRequests = <String>{};
+  final Set<String> _notifiedMessageIds = <String>{};
+  final Map<String, String> _senderNameCache = <String, String>{};
 
   Timer? _heartbeatTimer;
   RealtimeChannel? _presenceChannel;
   String? _presenceUserId;
+  RealtimeChannel? _globalMessageChannel;
+  String? _globalListenerUserId;
+  String? Function()? _getActiveContactId;
+  void Function()? _onOpenMessages;
 
   bool get isAvailable {
     return SupabaseConfig.isReady;
@@ -124,6 +135,180 @@ class ChatService {
         debugPrint('Unable to remove presence channel: $error');
       }
     }
+  }
+
+  Future<void> startGlobalMessageListener(
+    String currentUserId, {
+    String? Function()? getActiveContactId,
+    void Function()? onOpenMessages,
+  }) async {
+    final SupabaseClient? client = _clientOrNull();
+    if (client == null) {
+      return;
+    }
+
+    if (_globalListenerUserId == currentUserId &&
+        _globalMessageChannel != null) {
+      _getActiveContactId = getActiveContactId;
+      _onOpenMessages = onOpenMessages;
+      return;
+    }
+
+    await stopGlobalMessageListener(resetUnread: false);
+    _globalListenerUserId = currentUserId;
+    _getActiveContactId = getActiveContactId;
+    _onOpenMessages = onOpenMessages;
+
+    unawaited(refreshTotalUnreadCount(currentUserId));
+
+    try {
+      final RealtimeChannel channel = client.channel(
+        'lms-global-messages-$currentUserId',
+      );
+      channel.onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'messages',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'receiver_id',
+          value: currentUserId,
+        ),
+        callback: (PostgresChangePayload payload) {
+          unawaited(
+            _handleIncomingMessage(currentUserId, payload.newRecord),
+          );
+        },
+      );
+      _globalMessageChannel = channel;
+      channel.subscribe((RealtimeSubscribeStatus status, Object? error) {
+        if (status == RealtimeSubscribeStatus.channelError) {
+          debugPrint('Global message channel error: $error');
+        }
+      });
+    } catch (error) {
+      debugPrint('Unable to start global message listener: $error');
+    }
+  }
+
+  Future<void> stopGlobalMessageListener({bool resetUnread = true}) async {
+    final RealtimeChannel? channel = _globalMessageChannel;
+    _globalMessageChannel = null;
+    _globalListenerUserId = null;
+    _getActiveContactId = null;
+    _onOpenMessages = null;
+    _notifiedMessageIds.clear();
+    if (resetUnread) {
+      totalUnreadCount.value = 0;
+    }
+    if (channel == null) {
+      return;
+    }
+    final SupabaseClient? client = _clientOrNull();
+    if (client == null) {
+      return;
+    }
+    try {
+      await client.removeChannel(channel);
+    } catch (error) {
+      debugPrint('Unable to stop global message listener: $error');
+    }
+  }
+
+  Future<void> refreshTotalUnreadCount([String? userId]) async {
+    final String? target = userId ?? _globalListenerUserId;
+    final SupabaseClient? client = _clientOrNull();
+    if (target == null || client == null) {
+      return;
+    }
+    try {
+      final dynamic response = await client
+          .from('messages')
+          .select('id')
+          .eq('receiver_id', target)
+          .eq('is_read', false)
+          .limit(500);
+      totalUnreadCount.value = _asRows(response).length;
+    } catch (error) {
+      debugPrint('Unable to refresh unread message count: $error');
+    }
+  }
+
+  Future<void> _handleIncomingMessage(
+    String currentUserId,
+    Map<String, dynamic> record,
+  ) async {
+    final ChatMessage message = ChatMessage.fromJson(record);
+    if (message.id.isEmpty || _notifiedMessageIds.contains(message.id)) {
+      return;
+    }
+    _notifiedMessageIds.add(message.id);
+
+    if (message.receiverId != currentUserId ||
+        message.senderId == currentUserId) {
+      return;
+    }
+
+    final String? activeId = _getActiveContactId?.call() ?? activeContactId;
+    if (AppNotificationService.instance.isForeground &&
+        activeId != null &&
+        activeId == message.senderId) {
+      return;
+    }
+
+    totalUnreadCount.value = totalUnreadCount.value + 1;
+    final String senderName = await _resolveSenderName(message.senderId);
+    final bool isCall = message.isCallInvite;
+    final String body;
+    if (isCall) {
+      body = 'Incoming Video Call';
+    } else if (message.content.trim().isEmpty) {
+      body = 'New message';
+    } else {
+      body = message.content.trim();
+    }
+
+    AppNotificationService.instance.showHeadsUpNotification(
+      id: message.id,
+      title: senderName,
+      body: body,
+      category: isCall ? 'video_call' : 'chat',
+      onTap: _onOpenMessages,
+    );
+  }
+
+  Future<String> _resolveSenderName(String senderId) async {
+    final String? cached = _senderNameCache[senderId];
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+    final SupabaseClient? client = _clientOrNull();
+    if (client == null) {
+      return 'New message';
+    }
+    try {
+      final dynamic response = await client
+          .from('profiles')
+          .select('full_name,email')
+          .eq('id', senderId)
+          .maybeSingle();
+      if (response is Map) {
+        final Map<String, dynamic> row = Map<String, dynamic>.from(response);
+        String name = (row['full_name'] ?? '').toString().trim();
+        if (name.isEmpty) {
+          final String email = (row['email'] ?? '').toString().trim();
+          final int atIndex = email.indexOf('@');
+          name = atIndex > 0 ? email.substring(0, atIndex) : email;
+        }
+        if (name.isNotEmpty) {
+          _senderNameCache[senderId] = name;
+          return name;
+        }
+      }
+    } catch (error) {
+      debugPrint('Unable to resolve message sender: $error');
+    }
+    return 'New message';
   }
 
   Future<void> _trackPresence(RealtimeChannel channel, String userId) async {
@@ -447,6 +632,7 @@ class ChatService {
       await client.from('messages').update(<String, dynamic>{
         'is_read': true,
       }).inFilter('id', ids);
+      unawaited(refreshTotalUnreadCount());
     } catch (error) {
       debugPrint('Unable to mark messages as read: $error');
     }

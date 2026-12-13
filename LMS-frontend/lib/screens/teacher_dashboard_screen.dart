@@ -24,6 +24,8 @@ import '../models/exam_lifecycle.dart';
 import '../models/user_profile.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
+import '../services/assessment_notification_watcher.dart';
+import '../services/chat_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ai_exam_generator_modal.dart';
 import '../widgets/app_snackbar.dart';
@@ -92,13 +94,57 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    ChatService.instance.totalUnreadCount.addListener(_onUnreadCountChanged);
+    unawaited(
+      ChatService.instance.startGlobalMessageListener(
+        widget.user.id,
+        getActiveContactId: () => ChatService.instance.activeContactId,
+        onOpenMessages: _openMessages,
+      ),
+    );
+    unawaited(
+      AssessmentNotificationWatcher.instance.start(
+        user: widget.user,
+        onOpenAssessments: _openAssessments,
+      ),
+    );
     _loadCourses();
   }
 
   @override
   void dispose() {
+    ChatService.instance.totalUnreadCount.removeListener(
+      _onUnreadCountChanged,
+    );
+    unawaited(ChatService.instance.stopGlobalMessageListener());
+    unawaited(AssessmentNotificationWatcher.instance.stop());
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onUnreadCountChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _openMessages() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _selectedIndex = 3;
+    });
+  }
+
+  void _openAssessments() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _selectedIndex = 1;
+    });
+    unawaited(_loadAssessments(_courses));
   }
 
   Future<void> _loadCourses() async {
@@ -117,6 +163,14 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
       });
       unawaited(_loadCodeStatuses(courses));
       unawaited(_loadAssessments(courses));
+      unawaited(
+        AssessmentNotificationWatcher.instance.refresh(
+          courses: <String, String>{
+            for (final Course course in courses)
+              if (course.isOwned) course.id: course.title,
+          },
+        ),
+      );
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -206,6 +260,8 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   }
 
   Future<void> _handleSessionExpired() async {
+    unawaited(ChatService.instance.stopGlobalMessageListener());
+    unawaited(AssessmentNotificationWatcher.instance.stop());
     await ApiService.instance.clearSession();
     if (!mounted) {
       return;
@@ -858,6 +914,8 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     if (shouldLogout != true) {
       return;
     }
+    unawaited(ChatService.instance.stopGlobalMessageListener());
+    unawaited(AssessmentNotificationWatcher.instance.stop());
     await ApiService.instance.logout();
     if (!mounted) {
       return;
@@ -939,6 +997,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         });
       },
       onLogout: _confirmLogout,
+      navBadges: <int, int>{
+        3: ChatService.instance.totalUnreadCount.value,
+      },
       body: _buildBody(),
     );
   }

@@ -353,7 +353,7 @@ class _AiQuizScreenState extends State<AiQuizScreen> {
                           ),
                           SizedBox(width: 4),
                           Text(
-                            'POWERED BY MISTRAL',
+                            'AI',
                             style: TextStyle(
                               fontSize: 8,
                               fontWeight: FontWeight.w800,
